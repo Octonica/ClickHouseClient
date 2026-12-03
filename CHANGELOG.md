@@ -1,3 +1,10 @@
+### Octonica.ClickHouseClient Next Version, Unscheduled
+
+#### Bug Fix
+
+* Fixed a timeout in `Open` and `OpenAsync` when connecting to ClickHouse servers with native protocol revisions 54453 through 54470
+  ([#111](https://github.com/Octonica/ClickHouseClient/issues/111)).
+
 ### Octonica.ClickHouseClient v4.1.8, 2026-11-24
 
 #### Bug Fix
