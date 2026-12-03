@@ -65,7 +65,7 @@ namespace Octonica.ClickHouseClient.Protocol
                 writer.WriteString(ReceiveChunked ? "chunked" : "notchunked");
             }
 
-            if (ProtocolRevision >= ClickHouseProtocolRevisions.MinRevisionWithParallelReplicas)
+            if (ProtocolRevision >= ClickHouseProtocolRevisions.MinRevisionWithVersionedParallelReplicasProtocol)
                 writer.Write7BitUInt64(ParallelReplicasProtocolVersion);
         }
 
