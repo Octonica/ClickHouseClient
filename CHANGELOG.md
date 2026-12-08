@@ -1,4 +1,4 @@
-### Octonica.ClickHouseClient Next Version, Unscheduled
+### Octonica.ClickHouseClient v4.1.10, 2026-12-08
 
 #### Bug Fix
 
