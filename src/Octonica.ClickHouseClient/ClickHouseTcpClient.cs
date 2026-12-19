@@ -76,7 +76,7 @@ namespace Octonica.ClickHouseClient
             _sslStream = sslStream;
         }
 
-        public async ValueTask<Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
+        public async ValueTask<Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
         {
             var state = (ClickHouseTcpClientState)_state;
             if (state != ClickHouseTcpClientState.Failed)
@@ -134,7 +134,7 @@ namespace Octonica.ClickHouseClient
 
             try
             {
-                return new Session(this, externalResources, sessionCancellationToken);
+                return new Session(this, externalResources, sessionCancellationToken, commandTimeout);
             }
             catch
             {
@@ -207,6 +207,7 @@ namespace Octonica.ClickHouseClient
             private readonly ClickHouseTcpClient _client;
             private readonly IClickHouseSessionExternalResources? _externalResources;
             private readonly CancellationToken _sessionCancellationToken;
+            private readonly TimeSpan _commandTimeout;
 
             public IClickHouseTypeInfoProvider TypeInfoProvider => _client._typeInfoProvider;
 
@@ -216,11 +217,12 @@ namespace Octonica.ClickHouseClient
 
             public bool IsFailed => _client.State == ClickHouseTcpClientState.Failed;
 
-            public Session(ClickHouseTcpClient client, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken)
+            public Session(ClickHouseTcpClient client, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, TimeSpan commandTimeout)
             {
                 _client = client;
                 _externalResources = externalResources;
                 _sessionCancellationToken = sessionCancellationToken;
+                _commandTimeout = commandTimeout;
             }
 
             public async ValueTask<ClientQueryMessage> SendQuery(
@@ -623,66 +625,55 @@ namespace Octonica.ClickHouseClient
 
             private async ValueTask<T> WithCancellationToken<T>(CancellationToken token, Func<CancellationToken, ValueTask<T>> execute)
             {
-                if (_sessionCancellationToken == CancellationToken.None)
+                if (!_sessionCancellationToken.CanBeCanceled)
                     return await execute(token);
 
-                if (token == CancellationToken.None)
-                    return await execute(_sessionCancellationToken);
-
-                using var linkedTs = CancellationTokenSource.CreateLinkedTokenSource(token, _sessionCancellationToken);
+                using var linkedTs = token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(token, _sessionCancellationToken) : null;
+                var effectiveToken = linkedTs?.Token ?? _sessionCancellationToken;
                 try
                 {
-                    return await execute(linkedTs.Token);
+                    return await execute(effectiveToken);
                 }
-                catch (TaskCanceledException taskCanceledEx)
+                catch (OperationCanceledException ex) when (ex.CancellationToken == effectiveToken && effectiveToken.IsCancellationRequested)
                 {
-                    if (token.IsCancellationRequested)
-                        throw new TaskCanceledException(taskCanceledEx.Message, taskCanceledEx, token);
-
-                    throw;
-                }
-                catch (OperationCanceledException operationCanceledEx)
-                {
-                    if (token.IsCancellationRequested)
-                        throw new OperationCanceledException(operationCanceledEx.Message, operationCanceledEx, token);
-
-                    throw;
+                    throw CreateCancellationException(ex, token);
                 }
             }
 
             private async ValueTask WithCancellationToken(CancellationToken token, Func<CancellationToken, ValueTask> execute)
             {
-                if (_sessionCancellationToken == CancellationToken.None)
+                if (!_sessionCancellationToken.CanBeCanceled)
                 {
                     await execute(token);
                     return;
                 }
 
-                if (token == CancellationToken.None)
-                {
-                    await execute(_sessionCancellationToken);
-                    return;
-                }
-
-                using var linkedTs = CancellationTokenSource.CreateLinkedTokenSource(token, _sessionCancellationToken);
+                using var linkedTs = token.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(token, _sessionCancellationToken) : null;
+                var effectiveToken = linkedTs?.Token ?? _sessionCancellationToken;
                 try
                 {
-                    await execute(linkedTs.Token);
+                    await execute(effectiveToken);
                 }
-                catch (TaskCanceledException taskCanceledEx)
+                catch (OperationCanceledException ex) when (ex.CancellationToken == effectiveToken && effectiveToken.IsCancellationRequested)
                 {
-                    if (token.IsCancellationRequested)
-                        throw new TaskCanceledException(taskCanceledEx.Message, taskCanceledEx, token);
-
-                    throw;
+                    throw CreateCancellationException(ex, token);
                 }
-                catch (OperationCanceledException operationCanceledEx)
+            }
+
+            private Exception CreateCancellationException(OperationCanceledException ex, CancellationToken token)
+            {
+                // Prefer the caller's token even if the command timeout has also expired. (#124)
+                if (token.IsCancellationRequested)
                 {
-                    if (token.IsCancellationRequested)
-                        throw new OperationCanceledException(operationCanceledEx.Message, operationCanceledEx, token);
+                    if (ex is TaskCanceledException)
+                        return new TaskCanceledException(ex.Message, ex, token);
 
-                    throw;
+                    return new OperationCanceledException(ex.Message, ex, token);
                 }
+
+                Debug.Assert(_sessionCancellationToken.IsCancellationRequested);
+                return new ClickHouseException(ClickHouseErrorCodes.CommandTimeout,
+                    FormattableString.Invariant($"The command timeout ({_commandTimeout.TotalSeconds} s) expired."), ex);
             }
 
             private void CheckDisposed()

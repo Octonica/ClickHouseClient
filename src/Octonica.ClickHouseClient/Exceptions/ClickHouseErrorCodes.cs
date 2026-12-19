@@ -159,5 +159,10 @@ namespace Octonica.ClickHouseClient.Exceptions
         /// The code for an error caused by an attempt to execute a command while another command, data reader, or column writer is using the connection.
         /// </summary>
         public const int OperationInProgress = 26;
+
+        /// <summary>
+        /// The command timeout expired before the command completed.
+        /// </summary>
+        public const int CommandTimeout = 27;
     }
 }

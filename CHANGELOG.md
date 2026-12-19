@@ -1,3 +1,11 @@
+### Octonica.ClickHouseClient Next Version, Unscheduled
+
+#### Bug Fix
+
+* When `CommandTimeout` expires, the client throws a `ClickHouseException` with the error code `ClickHouseErrorCodes.CommandTimeout`.
+  If the caller's cancellation token is also cancelled, the client still throws an `OperationCanceledException` with the caller's token
+  ([#124](https://github.com/Octonica/ClickHouseClient/issues/124)).
+
 ### Octonica.ClickHouseClient v4.1.10, 2026-12-08
 
 #### Bug Fix

@@ -869,10 +869,10 @@ namespace Octonica.ClickHouseClient
             }
         }
 
-        internal ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
+        internal ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
         {
             var connectionSession = new ConnectionSession(this, externalResources);
-            return connectionSession.OpenSession(async: async, waitIfBusy: waitIfBusy, sessionCancellationToken, cancellationToken);
+            return connectionSession.OpenSession(async: async, waitIfBusy: waitIfBusy, sessionCancellationToken, cancellationToken, commandTimeout);
         }
 
         internal async ValueTask Close(bool async)
@@ -1077,10 +1077,10 @@ namespace Octonica.ClickHouseClient
                     throw new ClickHouseException(ClickHouseErrorCodes.InvalidConnectionState, "The connection is closed.");                
             }
 
-            public ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
+            public ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
             {
                 Debug.Assert(_state.TcpClient != null);
-                return _state.TcpClient.OpenSession(async: async, waitIfBusy: waitIfBusy, this, sessionCancellationToken, cancellationToken);
+                return _state.TcpClient.OpenSession(async: async, waitIfBusy: waitIfBusy, this, sessionCancellationToken, cancellationToken, commandTimeout);
             }
 
             public ValueTask Release(bool async)

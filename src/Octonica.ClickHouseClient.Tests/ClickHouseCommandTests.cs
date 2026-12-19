@@ -252,28 +252,74 @@ namespace Octonica.ClickHouseClient.Tests
         }
 #endif
 
-        [Fact]
-        public async Task CancelOnCommandTimeout()
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task CancelOnCommandTimeout(bool async, bool passToken)
         {
-            var csb = new ClickHouseConnectionStringBuilder(GetDefaultConnectionSettings()) { CommandTimeout = 2 };
-            await using (var cn = new ClickHouseConnection(csb))
-            {
-                await cn.OpenAsync();
-                await using var cmd = cn.CreateCommand("SELECT sleep(3)");
+            await using var cn = await OpenConnectionAsync(b => b.CommandTimeout = 2, TestContext.Current.CancellationToken);
+            await using var cmd = cn.CreateCommand("SELECT sleep(3)");
 
-                Assert.Throws<OperationCanceledException>(() => cmd.ExecuteNonQuery());
-            }
+            var token = passToken ? TestContext.Current.CancellationToken : CancellationToken.None;
+            var ex = async
+                ? await Assert.ThrowsAsync<ClickHouseException>(() => cmd.ExecuteNonQueryAsync(token))
+                : Assert.Throws<ClickHouseException>(() => cmd.ExecuteNonQuery());
+
+            Assert.Equal(ClickHouseErrorCodes.CommandTimeout, ex.ErrorCode);
+            Assert.Contains("2 s", ex.Message);
+            Assert.IsAssignableFrom<OperationCanceledException>(ex.InnerException);
+            Assert.False(token.IsCancellationRequested);
         }
 
         [Fact]
-        public async Task CancelOnTokenTimeout()
+        public async Task CommandTimeoutWhileReading()
         {
-            await using (var cn = await OpenConnectionAsync())
+            var token = TestContext.Current.CancellationToken;
+            await using var cn = await OpenConnectionAsync(cancellationToken: token);
+            await using var cmd = cn.CreateCommand("SELECT sleep(3)");
+            cmd.CommandTimeoutSpan = TimeSpan.FromMilliseconds(1500);
+            await using var reader = await cmd.ExecuteReaderAsync(token);
+
+            var ex = await Assert.ThrowsAsync<ClickHouseException>(() => reader.ReadAsync(token).AsTask());
+            Assert.Equal(ClickHouseErrorCodes.CommandTimeout, ex.ErrorCode);
+            Assert.Contains("1.5 s", ex.Message);
+            Assert.IsAssignableFrom<OperationCanceledException>(ex.InnerException);
+        }
+
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        public async Task UserCancellationTakesPriorityOverCommandTimeout(bool timeoutFirst, bool write)
+        {
+            var token = TestContext.Current.CancellationToken;
+            await using var cn = await OpenConnectionAsync(cancellationToken: token);
+            using var timeout = new CancellationTokenSource();
+            using var user = new CancellationTokenSource();
+            await using var session = await cn.OpenSession(true, false, null, timeout.Token, token, TimeSpan.FromSeconds(2));
+
+            // Cancel both tokens before the operation observes cancellation. (#124)
+            (timeoutFirst ? timeout : user).Cancel();
+            (timeoutFirst ? user : timeout).Cancel();
+
+            var ex = write
+                ? await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.SendPing(true, user.Token).AsTask())
+                : await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.ReadMessage(true, user.Token).AsTask());
+            Assert.Equal(user.Token, ex.CancellationToken);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(10)]
+        public async Task CancelOnTokenTimeout(int commandTimeout)
+        {
+            await using (var cn = await OpenConnectionAsync(b => b.CommandTimeout = commandTimeout, TestContext.Current.CancellationToken))
             {
                 await using var cmd = cn.CreateCommand("SELECT sleep(3)");
 
-                var tokenSource = new CancellationTokenSource();
-                tokenSource.CancelAfter(500);
+                using var tokenSource = new CancellationTokenSource(500);
                 var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cmd.ExecuteNonQueryAsync(tokenSource.Token));
                 Assert.Equal(tokenSource.Token, ex.CancellationToken);
             }
