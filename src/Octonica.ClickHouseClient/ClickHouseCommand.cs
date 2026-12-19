@@ -949,15 +949,22 @@ namespace Octonica.ClickHouseClient
             SessionResources? resources = null;
             try
             {
-                var timeout = GetCommandTimeout(connection);
+                TimeSpan? timeout = GetCommandTimeout(connection);
                 CancellationTokenSource? sessionTokenSource = null;
                 if (timeout > TimeSpan.Zero)
-                    sessionTokenSource = new CancellationTokenSource(timeout);
+                {
+                    sessionTokenSource = new CancellationTokenSource(timeout.Value);
+                }
+                else
+                {
+                    // Command timeout won't be applied to the session
+                    timeout = null;
+                }
 
                 if (closeConnection || sessionTokenSource != null)
-                    resources = new SessionResources(closeConnection ? connection : null, sessionTokenSource);
+                    resources = new SessionResources(closeConnection ? connection : null, sessionTokenSource, timeout);
 
-                return await connection.OpenSession(async: async, waitIfBusy: false, resources, sessionTokenSource?.Token ?? CancellationToken.None, cancellationToken, timeout);
+                return await connection.OpenSession(async: async, waitIfBusy: false, resources, sessionTokenSource?.Token ?? CancellationToken.None, cancellationToken);
             }
             catch
             {
@@ -1244,10 +1251,13 @@ namespace Octonica.ClickHouseClient
             private readonly ClickHouseConnection? _connection;
             private readonly CancellationTokenSource? _tokenSource;
 
-            public SessionResources(ClickHouseConnection? connection, CancellationTokenSource? tokenSource)
+            public TimeSpan? CommandTimeout { get; }
+
+            public SessionResources(ClickHouseConnection? connection, CancellationTokenSource? tokenSource, TimeSpan? commandTimeout)
             {
                 _connection = connection;
                 _tokenSource = tokenSource;
+                CommandTimeout = commandTimeout;
             }
 
             public ValueTask Release(bool async)

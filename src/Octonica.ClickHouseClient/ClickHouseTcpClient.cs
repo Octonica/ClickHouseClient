@@ -76,7 +76,7 @@ namespace Octonica.ClickHouseClient
             _sslStream = sslStream;
         }
 
-        public async ValueTask<Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
+        public async ValueTask<Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
         {
             var state = (ClickHouseTcpClientState)_state;
             if (state != ClickHouseTcpClientState.Failed)
@@ -134,7 +134,7 @@ namespace Octonica.ClickHouseClient
 
             try
             {
-                return new Session(this, externalResources, sessionCancellationToken, commandTimeout);
+                return new Session(this, externalResources, sessionCancellationToken);
             }
             catch
             {
@@ -207,7 +207,6 @@ namespace Octonica.ClickHouseClient
             private readonly ClickHouseTcpClient _client;
             private readonly IClickHouseSessionExternalResources? _externalResources;
             private readonly CancellationToken _sessionCancellationToken;
-            private readonly TimeSpan _commandTimeout;
 
             public IClickHouseTypeInfoProvider TypeInfoProvider => _client._typeInfoProvider;
 
@@ -217,12 +216,11 @@ namespace Octonica.ClickHouseClient
 
             public bool IsFailed => _client.State == ClickHouseTcpClientState.Failed;
 
-            public Session(ClickHouseTcpClient client, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, TimeSpan commandTimeout)
+            public Session(ClickHouseTcpClient client, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken)
             {
                 _client = client;
                 _externalResources = externalResources;
                 _sessionCancellationToken = sessionCancellationToken;
-                _commandTimeout = commandTimeout;
             }
 
             public async ValueTask<ClientQueryMessage> SendQuery(
@@ -672,8 +670,10 @@ namespace Octonica.ClickHouseClient
                 }
 
                 Debug.Assert(_sessionCancellationToken.IsCancellationRequested);
+                var commandTimeout = _externalResources?.CommandTimeout;
+                Debug.Assert(commandTimeout != null);
                 return new ClickHouseException(ClickHouseErrorCodes.CommandTimeout,
-                    FormattableString.Invariant($"The command timeout ({_commandTimeout.TotalSeconds} s) expired."), ex);
+                    FormattableString.Invariant($"The command timeout ({commandTimeout.Value.TotalSeconds} s) expired."), ex);
             }
 
             private void CheckDisposed()

@@ -298,7 +298,7 @@ namespace Octonica.ClickHouseClient.Tests
             await using var cn = await OpenConnectionAsync(cancellationToken: token);
             using var timeout = new CancellationTokenSource();
             using var user = new CancellationTokenSource();
-            await using var session = await cn.OpenSession(true, false, null, timeout.Token, token, TimeSpan.FromSeconds(2));
+            await using var session = await cn.OpenSession(true, false, null, timeout.Token, token);
 
             // Cancel both tokens before the operation observes cancellation. (#124)
             (timeoutFirst ? timeout : user).Cancel();

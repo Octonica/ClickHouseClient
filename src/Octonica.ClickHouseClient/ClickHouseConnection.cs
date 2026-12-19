@@ -869,10 +869,10 @@ namespace Octonica.ClickHouseClient
             }
         }
 
-        internal ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
+        internal ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, IClickHouseSessionExternalResources? externalResources, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
         {
             var connectionSession = new ConnectionSession(this, externalResources);
-            return connectionSession.OpenSession(async: async, waitIfBusy: waitIfBusy, sessionCancellationToken, cancellationToken, commandTimeout);
+            return connectionSession.OpenSession(async: async, waitIfBusy: waitIfBusy, sessionCancellationToken, cancellationToken);
         }
 
         internal async ValueTask Close(bool async)
@@ -1060,6 +1060,8 @@ namespace Octonica.ClickHouseClient
             private readonly ClickHouseConnectionState _state;
             private readonly IClickHouseSessionExternalResources? _externalResources;
 
+            public TimeSpan? CommandTimeout => _externalResources?.CommandTimeout;
+
             public ConnectionSession(ClickHouseConnection connection, IClickHouseSessionExternalResources? externalResources)
             {
                 _connection = connection;
@@ -1077,10 +1079,10 @@ namespace Octonica.ClickHouseClient
                     throw new ClickHouseException(ClickHouseErrorCodes.InvalidConnectionState, "The connection is closed.");                
             }
 
-            public ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, CancellationToken sessionCancellationToken, CancellationToken cancellationToken, TimeSpan commandTimeout = default)
+            public ValueTask<ClickHouseTcpClient.Session> OpenSession(bool async, bool waitIfBusy, CancellationToken sessionCancellationToken, CancellationToken cancellationToken)
             {
                 Debug.Assert(_state.TcpClient != null);
-                return _state.TcpClient.OpenSession(async: async, waitIfBusy: waitIfBusy, this, sessionCancellationToken, cancellationToken, commandTimeout);
+                return _state.TcpClient.OpenSession(async: async, waitIfBusy: waitIfBusy, this, sessionCancellationToken, cancellationToken);
             }
 
             public ValueTask Release(bool async)
