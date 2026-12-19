@@ -1060,6 +1060,8 @@ namespace Octonica.ClickHouseClient
             private readonly ClickHouseConnectionState _state;
             private readonly IClickHouseSessionExternalResources? _externalResources;
 
+            public TimeSpan? CommandTimeout => _externalResources?.CommandTimeout;
+
             public ConnectionSession(ClickHouseConnection connection, IClickHouseSessionExternalResources? externalResources)
             {
                 _connection = connection;
