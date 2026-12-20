@@ -3500,6 +3500,97 @@ FROM clickhouse_test_nullable";
             }
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public async Task ReadReplicatedArrayJoin(int lazy)
+        {
+            var token = TestContext.Current.CancellationToken;
+            await using var connection = await OpenConnectionAsync(cancellationToken: token);
+            // Servers predating replicated serialization also lack the lazy replication setting. (#123)
+            var replication = connection.ServerInfo?.Revision >= 54482 ? $", enable_lazy_columns_replication = {lazy}" : "";
+            await using var cmd = connection.CreateCommand($@"
+                SELECT request_id, altitude, toInt32(42)
+                FROM values('altitude Array(Nullable(Float64))', [12.5, NULL, 0.0])
+                ARRAY JOIN [toInt32(1), toInt32(2)] AS request_id
+                SETTINGS max_threads = 1{replication}");
+
+            await using var reader = await cmd.ExecuteReaderAsync(token);
+            var ids = new List<int>();
+            while (await reader.ReadAsync(token))
+            {
+                ids.Add(reader.GetInt32(0));
+                Assert.Equal(new double?[] { 12.5, null, 0 }, reader.GetFieldValue<double?[]>(1));
+                Assert.Equal(42, reader.GetInt32(2));
+            }
+
+            Assert.Equal(new[] { 1, 2 }, ids.Order());
+        }
+
+        [Fact]
+        public async Task ReadReplicatedArrayOfVariants()
+        {
+            var token = TestContext.Current.CancellationToken;
+            await using var connection = await OpenConnectionAsync(cancellationToken: token);
+            await using var cmd = connection.CreateCommand(@"
+                SELECT v FROM values('v Array(Variant(String, UInt64))', [42, 'x'])
+                ARRAY JOIN [1, 2] AS id
+                SETTINGS use_variant_as_common_type = 1");
+
+            await using var reader = await cmd.ExecuteReaderAsync(token);
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.True(await reader.ReadAsync(token));
+                Assert.Equal(new object[] { 42UL, "x" }, reader.GetValue(0));
+            }
+
+            Assert.False(await reader.ReadAsync(token));
+        }
+
+        [Fact]
+        public void ReadAndSkipReplicatedArrayWithPrefix()
+        {
+            // The LowCardinality version precedes the replication indexes and the array offsets. (#123)
+            using var stream = new System.IO.MemoryStream();
+            using var writer = new System.IO.BinaryWriter(stream);
+            writer.Write((byte)ClickHouseColumnSerializationMode.Replicated);
+            writer.Write(1UL);
+            writer.Write(new byte[] { 3, 1, 1, 0, 1, 2 }); // Three rows reference two arrays: [], ["a", ""].
+            writer.Write(0UL);
+            writer.Write(2UL);
+            writer.Write(0x600UL); // UInt8 keys, additional keys, dictionary update.
+            writer.Write(2UL);
+            writer.Write("");
+            writer.Write("a");
+            writer.Write(2UL);
+            writer.Write(new byte[] { 1, 0 });
+            var length = (int)stream.Length;
+            writer.Write((byte)0xff); // Start of the next column.
+
+            var input = new ReadOnlySequence<byte>(stream.ToArray());
+            var type = ClickHouseTypeInfoProvider.Instance.GetTypeInfo("Array(LowCardinality(String))");
+            for (int split = 0; split < length; split++)
+            {
+                var reader = type.CreateColumnReader(3, ClickHouseColumnSerializationMode.Custom);
+                CheckBoundary(reader, split);
+                var column = reader.EndRead(null);
+                Assert.Equal(3, column.RowCount);
+                Assert.Equal(new[] { "a", "" }, column.GetValue(0));
+                Assert.Equal(Array.Empty<string>(), column.GetValue(1));
+                Assert.Equal(new[] { "a", "" }, column.GetValue(2));
+
+                CheckBoundary(type.CreateSkippingColumnReader(3, ClickHouseColumnSerializationMode.Custom), split);
+            }
+
+            void CheckBoundary(Protocol.IClickHouseColumnReaderBase reader, int split)
+            {
+                var first = reader.ReadNext(input.Slice(0, split));
+                var rest = reader.ReadNext(input.Slice(first.Bytes));
+                Assert.Equal(length, first.Bytes + rest.Bytes);
+                Assert.Equal(3, first.Elements + rest.Elements);
+            }
+        }
+
         /// <summary>
         /// Replicated serialization (revision 54482). The indexes of a replicated column are serialized as
         /// <c>UInt8</c>, <c>UInt16</c>, <c>UInt32</c> or <c>UInt64</c> values, i.e. the size of the index type

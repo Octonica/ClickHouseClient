@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2019-2021, 2023-2024 Octonica
+/* Copyright 2019-2021, 2023-2024, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -51,36 +51,41 @@ namespace Octonica.ClickHouseClient.Types
             ComplexTypeName = $"{TypeName}({_elementTypeInfo.ComplexTypeName})";
         }
 
+        private IClickHouseColumnTypeInfo ElementType => _elementTypeInfo ??
+            throw new ClickHouseException(ClickHouseErrorCodes.TypeNotFullySpecified, $"The type \"{ComplexTypeName}\" is not fully specified.");
+
         public IClickHouseColumnReader CreateColumnReader(int rowCount)
         {
-            if (_elementTypeInfo == null)
-                throw new ClickHouseException(ClickHouseErrorCodes.TypeNotFullySpecified, $"The type \"{ComplexTypeName}\" is not fully specified.");
-
-            return new ArrayColumnReader(rowCount, _elementTypeInfo);
+            return new ArrayColumnReader(rowCount, ElementType);
         }
 
         IClickHouseColumnReader IClickHouseColumnTypeInfo.CreateColumnReader(int rowCount, ClickHouseColumnSerializationMode serializationMode)
         {
-            if (serializationMode != ClickHouseColumnSerializationMode.Default)
-                throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient.");
-
-            return CreateColumnReader(rowCount);
+            return serializationMode switch
+            {
+                ClickHouseColumnSerializationMode.Default => CreateColumnReader(rowCount),
+                ClickHouseColumnSerializationMode.Custom => new CustomSerializationColumnReader(this, rowCount, serializationMode, true),
+                ClickHouseColumnSerializationMode.Replicated =>
+                    new ReplicatedSerializationColumnReader(this, rowCount, LowCardinalityTableColumnNullableMode.NotNull, new ArrayColumnReader(0, ElementType)),
+                _ => throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient."),
+            };
         }
 
         public IClickHouseColumnReaderBase CreateSkippingColumnReader(int rowCount)
         {
-            if (_elementTypeInfo == null)
-                throw new ClickHouseException(ClickHouseErrorCodes.TypeNotFullySpecified, $"The type \"{ComplexTypeName}\" is not fully specified.");
-
-            return new ArraySkippingColumnReader(rowCount, _elementTypeInfo);
+            return new ArraySkippingColumnReader(rowCount, ElementType);
         }
 
         IClickHouseColumnReaderBase IClickHouseColumnTypeInfo.CreateSkippingColumnReader(int rowCount, ClickHouseColumnSerializationMode serializationMode)
         {
-            if (serializationMode != ClickHouseColumnSerializationMode.Default)
-                throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient.");
-
-            return CreateSkippingColumnReader(rowCount);
+            return serializationMode switch
+            {
+                ClickHouseColumnSerializationMode.Default => CreateSkippingColumnReader(rowCount),
+                ClickHouseColumnSerializationMode.Custom => new CustomSerializationSkippingColumnReader(this, rowCount, serializationMode, true),
+                ClickHouseColumnSerializationMode.Replicated =>
+                    new ReplicatedSerializationSkippingColumnReader(this, rowCount, new ArraySkippingColumnReader(0, ElementType)),
+                _ => throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient."),
+            };
         }
 
         public IClickHouseColumnWriter CreateColumnWriter<T>(string columnName, IReadOnlyList<T> rows, ClickHouseColumnSettings? columnSettings)
@@ -274,10 +279,10 @@ namespace Octonica.ClickHouseClient.Types
             return writer;
         }
 
-        private abstract class ArrayColumnReaderBase<TElementColumnReader> : IClickHouseColumnReaderBase
+        internal abstract class ArrayColumnReaderBase<TElementColumnReader> : IClickHouseColumnReaderBase
             where TElementColumnReader : class, IClickHouseColumnReaderBase
         {
-            private readonly int _rowCount;
+            private int _rowCount;
 
             // A part of the inner column's header exposed outside of the beginning of the current column
             private byte[]? _prefix;
@@ -299,7 +304,14 @@ namespace Octonica.ClickHouseClient.Types
                 Ranges = new List<(int offset, int length)>(_rowCount);
             }
 
-            SequenceSize IClickHouseColumnReaderBase.ReadPrefix(ReadOnlySequence<byte> sequence)
+            public void SetRowCount(int rowCount)
+            {
+                Debug.Assert(_rowCount == 0 && Ranges.Count == 0);
+                _rowCount = rowCount;
+                Ranges.EnsureCapacity(rowCount);
+            }
+
+            public SequenceSize ReadPrefix(ReadOnlySequence<byte> sequence)
             {
                 // We can't read the prefix right now, so we keep it in the buffer until we get the real reader
                 var skippingReader = ElementType.CreateSkippingColumnReader(0);
@@ -409,7 +421,7 @@ namespace Octonica.ClickHouseClient.Types
             protected abstract TElementColumnReader CreateElementColumnReader(int totalLength);
         }
 
-        private sealed class ArrayColumnReader : ArrayColumnReaderBase<IClickHouseColumnReader>, IClickHouseColumnReader
+        internal sealed class ArrayColumnReader : ArrayColumnReaderBase<IClickHouseColumnReader>, IClickHouseColumnReader
         {
             public ArrayColumnReader(int rowCount, IClickHouseColumnTypeInfo elementType)
                 : base(rowCount, elementType)
@@ -434,7 +446,7 @@ namespace Octonica.ClickHouseClient.Types
             }
         }
 
-        private sealed class ArraySkippingColumnReader : ArrayColumnReaderBase<IClickHouseColumnReaderBase>
+        internal sealed class ArraySkippingColumnReader : ArrayColumnReaderBase<IClickHouseColumnReaderBase>
         {
             public ArraySkippingColumnReader(int rowCount, IClickHouseColumnTypeInfo elementType)
                 : base(rowCount, elementType)

@@ -27,6 +27,8 @@ internal sealed class ReplicatedSerializationColumnReader : IClickHouseColumnRea
 {
     private readonly IClickHouseColumnTypeInfo _columnType;
     private readonly int _rowCount;
+    private readonly ArrayTypeInfo.ArrayColumnReader? _arrayReader;
+    private bool _prefixRead;
     private readonly LowCardinalityTableColumnNullableMode _nullableMode;
 
     private byte[]? _indices;
@@ -37,15 +39,28 @@ internal sealed class ReplicatedSerializationColumnReader : IClickHouseColumnRea
     private int _baseRowCount;
     private int _baseOffset;
 
-    public ReplicatedSerializationColumnReader(IClickHouseColumnTypeInfo columnType, int rowCount, LowCardinalityTableColumnNullableMode nullableMode)
+    public ReplicatedSerializationColumnReader(IClickHouseColumnTypeInfo columnType, int rowCount, LowCardinalityTableColumnNullableMode nullableMode,
+        ArrayTypeInfo.ArrayColumnReader? arrayReader = null)
     {
         _columnType = columnType;
+        _arrayReader = arrayReader;
         _rowCount = rowCount;
         _nullableMode = nullableMode;
     }
 
     public SequenceSize ReadNext(ReadOnlySequence<byte> sequence)
     {
+        // An array's element prefix precedes the indexes and the number of base rows. (#123)
+        if (_arrayReader != null && !_prefixRead)
+        {
+            var prefix = _arrayReader.ReadPrefix(sequence);
+            if (prefix.Elements == 0)
+                return prefix;
+
+            _prefixRead = true;
+            return ReadNext(sequence.Slice(prefix.Bytes)).AddBytes(prefix.Bytes);
+        }
+
         if (_baseReader != null)
         {
             var result = _baseReader.ReadNext(sequence);
@@ -107,7 +122,8 @@ internal sealed class ReplicatedSerializationColumnReader : IClickHouseColumnRea
         seq = sequence.Slice(totalBytes);
 
         _baseRowCount = checked((int)realRowCount);
-        _baseReader = _columnType.CreateColumnReader(_baseRowCount);
+        _arrayReader?.SetRowCount(_baseRowCount);
+        _baseReader = _arrayReader ?? _columnType.CreateColumnReader(_baseRowCount);
         var baseResult = ReadNext(seq);
         return baseResult.AddBytes(totalBytes);
     }

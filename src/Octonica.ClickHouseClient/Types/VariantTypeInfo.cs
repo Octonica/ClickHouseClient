@@ -226,7 +226,7 @@ namespace Octonica.ClickHouseClient.Types
                     totalBytes += len;
                     _globalDescriminatorPosition += len;
 
-                    if (totalBytes == sequence.Length)
+                    if (_globalDescriminatorPosition < sizeof(ulong))
                         return new SequenceSize(totalBytes, 0);
                 }
 
