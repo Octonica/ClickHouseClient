@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2019-2021, 2023-2024 Octonica
+/* Copyright 2019-2021, 2023-2024, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -51,36 +51,46 @@ namespace Octonica.ClickHouseClient.Types
             ComplexTypeName = $"{TypeName}({_elementTypeInfo.ComplexTypeName})";
         }
 
-        public IClickHouseColumnReader CreateColumnReader(int rowCount)
+        private IClickHouseColumnTypeInfo EnsureElementType()
         {
             if (_elementTypeInfo == null)
                 throw new ClickHouseException(ClickHouseErrorCodes.TypeNotFullySpecified, $"The type \"{ComplexTypeName}\" is not fully specified.");
 
-            return new ArrayColumnReader(rowCount, _elementTypeInfo);
+            return _elementTypeInfo;
+        }
+
+        public IClickHouseColumnReader CreateColumnReader(int rowCount)
+        {
+            return new ArrayColumnReader(rowCount, EnsureElementType());
         }
 
         IClickHouseColumnReader IClickHouseColumnTypeInfo.CreateColumnReader(int rowCount, ClickHouseColumnSerializationMode serializationMode)
         {
-            if (serializationMode != ClickHouseColumnSerializationMode.Default)
-                throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient.");
-
-            return CreateColumnReader(rowCount);
+            return serializationMode switch
+            {
+                ClickHouseColumnSerializationMode.Default => CreateColumnReader(rowCount),
+                ClickHouseColumnSerializationMode.Custom => new CustomSerializationColumnReader(this, rowCount, serializationMode, true),
+                ClickHouseColumnSerializationMode.Replicated =>
+                    new ReplicatedSerializationColumnReader(this, rowCount, LowCardinalityTableColumnNullableMode.NotNull, readElementPrefix: true),
+                _ => throw new NotSupportedException($"The serialization mode {serializationMode} for {ComplexTypeName} is not supported by ClickHouseClient."),
+            };
         }
 
         public IClickHouseColumnReaderBase CreateSkippingColumnReader(int rowCount)
         {
-            if (_elementTypeInfo == null)
-                throw new ClickHouseException(ClickHouseErrorCodes.TypeNotFullySpecified, $"The type \"{ComplexTypeName}\" is not fully specified.");
-
-            return new ArraySkippingColumnReader(rowCount, _elementTypeInfo);
+            return new ArraySkippingColumnReader(rowCount, EnsureElementType());
         }
 
         IClickHouseColumnReaderBase IClickHouseColumnTypeInfo.CreateSkippingColumnReader(int rowCount, ClickHouseColumnSerializationMode serializationMode)
         {
-            if (serializationMode != ClickHouseColumnSerializationMode.Default)
-                throw new NotSupportedException($"Custom serialization for {ComplexTypeName} is not supported by ClickHouseClient.");
-
-            return CreateSkippingColumnReader(rowCount);
+            return serializationMode switch
+            {
+                ClickHouseColumnSerializationMode.Default => CreateSkippingColumnReader(rowCount),
+                ClickHouseColumnSerializationMode.Custom => new CustomSerializationSkippingColumnReader(this, rowCount, serializationMode, true),
+                ClickHouseColumnSerializationMode.Replicated =>
+                    new ReplicatedSerializationSkippingColumnReader(this, rowCount, readElementPrefix: true),
+                _ => throw new NotSupportedException($"The serialization mode {serializationMode} for {ComplexTypeName} is not supported by ClickHouseClient."),
+            };
         }
 
         public IClickHouseColumnWriter CreateColumnWriter<T>(string columnName, IReadOnlyList<T> rows, ClickHouseColumnSettings? columnSettings)
