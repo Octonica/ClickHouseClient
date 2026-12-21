@@ -67,15 +67,8 @@ namespace Octonica.ClickHouseClient.Tests
 
             UInt128 u = CityHash.CityHash128(seq);
             UInt128 v = CityHash.CityHash128WithSeed(seq, kSeed128);
-#if NET8_0_OR_GREATER
             Assert.Equal(new UInt128(testdata[index, 4], testdata[index, 3]), u);
             Assert.Equal(new UInt128(testdata[index, 6], testdata[index, 5]), v);
-#else
-            Assert.Equal(testdata[index, 3], u.Low);
-            Assert.Equal(testdata[index, 4], u.High);
-            Assert.Equal(testdata[index, 5], v.Low);
-            Assert.Equal(testdata[index, 6], v.High);
-#endif
         }
 
         [Fact]

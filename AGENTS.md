@@ -23,7 +23,7 @@ read everything below it.
 
 All three live under [src](src) and are in [Octonica.ClickHouseClient.sln](src/Octonica.ClickHouseClient.sln).
 
-* `Octonica.ClickHouseClient` — the library. Targets `net6.0`, `net8.0` and `net10.0`.
+* `Octonica.ClickHouseClient` — the library. Targets `net8.0` and `net10.0`.
   `Nullable` is enabled, `TreatWarningsAsErrors` is on, and `GenerateDocumentationFile` is on.
 * `Octonica.ClickHouseClient.Tests` — xUnit v3. Targets `net8.0` and `net10.0`. Most tests need a
   live server; see [CONTRIBUTING.md](CONTRIBUTING.md) for how to point them at one. Pass `--framework`

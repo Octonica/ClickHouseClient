@@ -69,4 +69,4 @@ await using (var writer = await conn.CreateColumnWriterAsync("insert into table_
 ```
 
 ### Build requirements
-In order to build the driver you need to have .NET SDK 5.0 or higher.
+In order to build the driver you need a .NET SDK that can build `net10.0`.

@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2021 Octonica
+/* Copyright 2021-2022, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,30 +19,26 @@ using System;
 
 namespace Octonica.ClickHouseClient.Utils
 {
-    internal static partial class TimeZoneHelper
+    internal static class TimeZoneHelper
     {
         public static TimeZoneInfo GetTimeZoneInfo(string timeZone)
         {
-            TimeZoneInfo? timeZoneInfo = null;
-            GetTimeZoneInfoImpl(timeZone, ref timeZoneInfo);
-            if (timeZoneInfo == null)
-                throw new NotImplementedException($"Internal error. The method {nameof(GetTimeZoneInfoImpl)} is not implemented properly.");
-
-            return timeZoneInfo;
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZone);
         }
 
         public static string GetTimeZoneId(TimeZoneInfo timeZone)
         {
-            string? timeZoneCode = null;
-            GetTimeZoneIdImpl(timeZone, ref timeZoneCode);
-            if (timeZoneCode == null)
-                throw new NotImplementedException($"Internal error. The method {nameof(GetTimeZoneIdImpl)} is not implemented properly.");
+            if (timeZone.HasIanaId)
+            {
+                return timeZone.Id;
+            }
+
+            if (!TimeZoneInfo.TryConvertWindowsIdToIanaId(timeZone.Id, out var timeZoneCode))
+            {
+                throw new TimeZoneNotFoundException($"The IANA time zone identifier for the time zone '{timeZone.Id}' was not found.");
+            }
 
             return timeZoneCode;
         }
-
-        static partial void GetTimeZoneInfoImpl(string timeZone, ref TimeZoneInfo? timeZoneInfo);
-
-        static partial void GetTimeZoneIdImpl(TimeZoneInfo timeZoneInfo, ref string? timeZoneCode);
     }
 }

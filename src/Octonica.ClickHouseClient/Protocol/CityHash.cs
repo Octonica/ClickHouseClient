@@ -115,17 +115,11 @@ namespace Octonica.ClickHouseClient.Protocol
 
             unchecked
             {
-#if NET8_0_OR_GREATER
                 var low = (UInt64)x;
                 var high = (UInt64)(x >> 64);
                 UInt64 a = (low ^ high) * kMul;
                 a ^= (a >> 47);
                 UInt64 b = (high ^ a) * kMul;
-#else
-                UInt64 a = (x.Low ^ x.High) * kMul;
-                a ^= (a >> 47);
-                UInt64 b = (x.High ^ a) * kMul;
-#endif
                 b ^= (b >> 47);
                 b *= kMul;
                 return b;
@@ -208,13 +202,8 @@ namespace Octonica.ClickHouseClient.Protocol
 
             unchecked
             {
-#if NET8_0_OR_GREATER
                 UInt64 a = (UInt64)seed;
                 UInt64 b = (UInt64)(seed >> 64);
-#else
-                UInt64 a = seed.Low;
-                UInt64 b = seed.High;
-#endif
                 UInt64 c = 0;
                 UInt64 d = 0;
                 int l = (int) len - 16;
@@ -264,13 +253,8 @@ namespace Octonica.ClickHouseClient.Protocol
             unchecked
             {
                 (UInt64 first, UInt64 second) v, w;
-#if NET8_0_OR_GREATER
                 UInt64 x = (UInt64)seed;
                 UInt64 y = (UInt64)(seed>>64);
-#else
-                UInt64 x = seed.Low;
-                UInt64 y = seed.High;
-#endif
                 UInt64 z = len * k1;
                 v.first = Rotate(y ^ k1, 49) * k1 + Fetch64(s);
                 v.second = Rotate(v.first, 42) * k1 + Fetch64(s.Slice(8));
@@ -361,18 +345,4 @@ namespace Octonica.ClickHouseClient.Protocol
             }
         }
     }
-
-#if !NET8_0_OR_GREATER
-    internal readonly struct UInt128
-    {
-        public ulong Low { get; }
-        public ulong High { get; }
-
-        public UInt128(ulong high, ulong low)
-        {
-            Low = low;
-            High = high;
-        }
-    }
-#endif
 }

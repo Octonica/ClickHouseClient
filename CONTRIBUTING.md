@@ -165,7 +165,7 @@ entry, and when a fix comes with a test, describe the fix and not the test.
 
 ## Building and running the tests
 
-You need a recent .NET SDK — the library targets `net6.0`, `net8.0` and `net10.0`, so an SDK that can
+You need a recent .NET SDK — the library targets `net8.0` and `net10.0`, so an SDK that can
 build `net10.0` covers everything.
 
 ```sh

@@ -20,12 +20,9 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Octonica.ClickHouseClient.Exceptions;
 using Octonica.ClickHouseClient.Utils;
-
-#if NET8_0_OR_GREATER
-using System.Runtime.InteropServices;
-#endif
 
 namespace Octonica.ClickHouseClient.Protocol
 {
@@ -247,16 +244,9 @@ namespace Octonica.ClickHouseClient.Protocol
                 var dataSequence = new ReadOnlySequence<byte>(dataSegment, 0, dataSegment.LastSegment, dataSegment.LastSegment.Memory.Length);
                 var cityHash = CityHash.CityHash128(dataSequence.Slice(cityHashSize));
 
-#if NET8_0_OR_GREATER
                 var cityHashBytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref cityHash, 1));
                 Debug.Assert(cityHashBytes.Length == 16);
                 cityHashBytes.CopyTo(headerSpan);
-#else
-                success = BitConverter.TryWriteBytes(headerSpan, cityHash.Low);
-                Debug.Assert(success);
-                success = BitConverter.TryWriteBytes(headerSpan.Slice(sizeof(ulong)), cityHash.High);
-                Debug.Assert(success);
-#endif
 
                 for (ReadOnlySequenceSegment<byte>? segment = dataSegment; segment != null; segment = segment.Next)
                 {
