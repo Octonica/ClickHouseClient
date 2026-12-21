@@ -166,7 +166,8 @@ entry, and when a fix comes with a test, describe the fix and not the test.
 ## Building and running the tests
 
 You need a recent .NET SDK — the library targets `net8.0`, `net10.0` and `net11.0`, so an SDK that can
-build `net11.0` covers everything.
+build `net11.0` covers everything. `dotnet test` on .NET 10 SDK and later uses Microsoft Testing Platform;
+that runner is selected by the repository [`global.json`](global.json).
 
 ```sh
 dotnet build src/Octonica.ClickHouseClient.sln

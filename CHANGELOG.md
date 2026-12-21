@@ -20,6 +20,10 @@
   including arrays with nullable elements and nested serialization prefixes
   ([#123](https://github.com/Octonica/ClickHouseClient/issues/123)).
 
+#### Miscellaneous
+
+* Updated the runtime dependency `K4os.Compression.LZ4` from 1.3.8 to 1.3.10.
+
 ### Octonica.ClickHouseClient v4.1.10, 2026-12-08
 
 #### Bug Fix
