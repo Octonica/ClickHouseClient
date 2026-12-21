@@ -26,7 +26,10 @@ internal sealed class ReplicatedSerializationSkippingColumnReader : IClickHouseC
 {
     private readonly IClickHouseColumnTypeInfo _columnType;
     private readonly int _rowCount;
-    private readonly ArrayTypeInfo.ArraySkippingColumnReader? _arrayReader;
+    private readonly bool _readElementPrefix;
+
+    private IClickHouseColumnReaderBase? _prefixReader;
+    private byte[]? _prefix;
     private bool _prefixRead;
 
     private int _keySize;
@@ -37,23 +40,35 @@ internal sealed class ReplicatedSerializationSkippingColumnReader : IClickHouseC
     private int _baseOffset;
 
     public ReplicatedSerializationSkippingColumnReader(IClickHouseColumnTypeInfo columnType, int rowCount,
-        ArrayTypeInfo.ArraySkippingColumnReader? arrayReader = null)
+        bool readElementPrefix = false)
     {
         _columnType = columnType;
-        _arrayReader = arrayReader;
         _rowCount = rowCount;
+        _readElementPrefix = readElementPrefix;
     }
 
     public SequenceSize ReadNext(ReadOnlySequence<byte> sequence)
     {
         // An array's element prefix precedes the indexes and the number of base rows. (#123)
-        if (_arrayReader != null && !_prefixRead)
+        if (_readElementPrefix && !_prefixRead)
         {
-            var prefix = _arrayReader.ReadPrefix(sequence);
+            _prefixReader ??= _columnType.CreateSkippingColumnReader(0);
+            var prefix = _prefixReader.ReadPrefix(sequence);
+            if (prefix.Bytes > 0)
+            {
+                var offset = _prefix?.Length ?? 0;
+                Array.Resize(ref _prefix, checked(offset + prefix.Bytes));
+                sequence.Slice(0, prefix.Bytes).CopyTo(_prefix.AsSpan(offset));
+            }
+
             if (prefix.Elements == 0)
                 return prefix;
 
+            if (prefix.Elements != 1)
+                throw new ClickHouseException(ClickHouseErrorCodes.InternalError, $"Internal error. Received an unexpected number of column prefixes: {prefix.Elements}.");
+
             _prefixRead = true;
+            _prefixReader = null;
             return ReadNext(sequence.Slice(prefix.Bytes)).AddBytes(prefix.Bytes);
         }
 
@@ -117,9 +132,25 @@ internal sealed class ReplicatedSerializationSkippingColumnReader : IClickHouseC
         seq = sequence.Slice(totalBytes);
 
         _baseRowCount = checked((int)realRowCount);
-        _arrayReader?.SetRowCount(_baseRowCount);
-        _baseReader = _arrayReader ?? _columnType.CreateSkippingColumnReader(_baseRowCount);
+        _baseReader = _columnType.CreateSkippingColumnReader(_baseRowCount);
+        FeedPrefix(_baseReader);
         var baseResult = ReadNext(seq);
         return baseResult.AddBytes(totalBytes);
+    }
+
+    private void FeedPrefix(IClickHouseColumnReaderBase reader)
+    {
+        if (_prefix == null || _prefix.Length == 0)
+            return;
+
+        var prefixSize = reader.ReadPrefix(new ReadOnlySequence<byte>(_prefix));
+        if (prefixSize.Bytes == 0 && prefixSize.Elements == 0)
+            throw new ClickHouseException(ClickHouseErrorCodes.InternalError, "Internal error. Failed to read the column prefix.");
+
+        if (prefixSize.Bytes != _prefix.Length)
+            throw new ClickHouseException(ClickHouseErrorCodes.InternalError, $"Internal error. The column prefix' size is {_prefix.Length}, but the number of consumed bytes is {prefixSize.Bytes}.");
+
+        if (prefixSize.Elements != 1)
+            throw new ClickHouseException(ClickHouseErrorCodes.InternalError, $"Internal error. Received an unexpected number of column prefixes: {prefixSize.Elements}.");
     }
 }
