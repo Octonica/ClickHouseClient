@@ -165,17 +165,18 @@ entry, and when a fix comes with a test, describe the fix and not the test.
 
 ## Building and running the tests
 
-You need a recent .NET SDK — the library targets `net8.0` and `net10.0`, so an SDK that can
-build `net10.0` covers everything.
+You need a recent .NET SDK — the library targets `net8.0`, `net10.0` and `net11.0`, so an SDK that can
+build `net11.0` covers everything.
 
 ```sh
 dotnet build src/Octonica.ClickHouseClient.sln
 dotnet test src/Octonica.ClickHouseClient.Tests/Octonica.ClickHouseClient.Tests.csproj --framework net8.0
 dotnet test src/Octonica.ClickHouseClient.Tests/Octonica.ClickHouseClient.Tests.csproj --framework net10.0
+dotnet test src/Octonica.ClickHouseClient.Tests/Octonica.ClickHouseClient.Tests.csproj --framework net11.0
 ```
 
-The test project targets `net8.0` and `net10.0`. Always pass `--framework` so only one of them hits the
-server at a time. `dotnet test` without it launches both concurrently against the same instance; they
+The test project targets `net8.0`, `net10.0` and `net11.0`. Always pass `--framework` so only one of them hits the
+server at a time. `dotnet test` without it launches all of them concurrently against the same instance; they
 share deterministic temporary table names and then collide, which shows up as spurious
 `ClickHouseColumnWriterTests` failures.
 

@@ -1,5 +1,9 @@
 ### Octonica.ClickHouseClient Next Version, Unscheduled
 
+#### New Feature
+
+* Added support for .NET 11.
+
 #### Backward Incompatible Change
 
 * End of support for .NET 6.
