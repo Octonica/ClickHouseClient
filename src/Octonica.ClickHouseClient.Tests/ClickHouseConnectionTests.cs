@@ -286,10 +286,9 @@ namespace Octonica.ClickHouseClient.Tests
             cmd.CommandText = "SET max_block_size = 1234";
             await cmd.ExecuteNonQueryAsync();
 
-            cmd.CommandText = @"SELECT toInt64(number) FROM numbers(10)
-UNION ALL
-SELECT intDiv(1, toInt64(number) - 10) FROM numbers(11)
-SETTINGS max_threads = 1";
+            // Use one stream of single-row blocks so the server sends data before dividing by zero on row 11 (#127).
+            cmd.CommandText = @"SELECT intDiv(1, toInt64(number) - 10) FROM numbers(11)
+SETTINGS max_threads = 1, max_block_size = 1";
 
             int count = 0;
             await Assert.ThrowsAsync<ClickHouseServerException>(
