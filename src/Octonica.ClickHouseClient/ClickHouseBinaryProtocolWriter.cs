@@ -34,7 +34,7 @@ namespace Octonica.ClickHouseClient
         private readonly ReadWriteBuffer _buffer;
         private readonly Stream _stream;
 
-        private CompressionAlgorithm _currentCompression;
+        private ClickHouseCompressionAlgorithm _currentCompression;
 
         private CompressionEncoderBase? _compressionEncoder;
 
@@ -47,7 +47,7 @@ namespace Octonica.ClickHouseClient
 
         public async ValueTask Flush(bool async, CancellationToken cancellationToken)
         {
-            if (_currentCompression != CompressionAlgorithm.None)
+            if (_currentCompression != ClickHouseCompressionAlgorithm.None)
                 throw new ClickHouseException(ClickHouseErrorCodes.InternalError, "Internal error. The stream can't be flushed because it's compression is not completed.");
 
             _buffer.Flush();
@@ -80,10 +80,10 @@ namespace Octonica.ClickHouseClient
             if (!readResult.IsEmpty)
                 _buffer.ConfirmRead((int) readResult.Length);
 
-            _currentCompression = CompressionAlgorithm.None;
+            _currentCompression = ClickHouseCompressionAlgorithm.None;
         }
 
-        public void BeginCompress(CompressionAlgorithm algorithm, int compressionBlockSize)
+        public void BeginCompress(ClickHouseCompressionAlgorithm algorithm, int compressionBlockSize)
         {
             if (_compressionEncoder != null)
             {
@@ -102,12 +102,17 @@ namespace Octonica.ClickHouseClient
 
             switch (algorithm)
             {
-                case CompressionAlgorithm.None:
+                case ClickHouseCompressionAlgorithm.None:
                     break;
 
-                case CompressionAlgorithm.Lz4:
+                case ClickHouseCompressionAlgorithm.Lz4:
                     _currentCompression = algorithm;
                     _compressionEncoder = new Lz4CompressionEncoder(_bufferSize, compressionBlockSize);
+                    break;
+
+                case ClickHouseCompressionAlgorithm.Zstd:
+                    _currentCompression = algorithm;
+                    _compressionEncoder = new ZstdCompressionEncoder(_bufferSize, compressionBlockSize);
                     break;
 
                 default:
@@ -118,7 +123,7 @@ namespace Octonica.ClickHouseClient
         public void EndCompress()
         {
             _compressionEncoder?.Complete(_buffer);
-            _currentCompression = CompressionAlgorithm.None;
+            _currentCompression = ClickHouseCompressionAlgorithm.None;
         }
 
         public void WriteString(string value)
@@ -283,7 +288,7 @@ namespace Octonica.ClickHouseClient
 
         private Span<byte> GetSpan(int sizeHint)
         {
-            if (_currentCompression != CompressionAlgorithm.None)
+            if (_currentCompression != ClickHouseCompressionAlgorithm.None)
             {
                 if (_compressionEncoder == null)
                     throw new ClickHouseException(ClickHouseErrorCodes.InternalError, "Internal error. An encoder is not initialized.");
@@ -296,7 +301,7 @@ namespace Octonica.ClickHouseClient
 
         private Memory<byte> GetMemory(int sizeHint)
         {
-            if (_currentCompression == CompressionAlgorithm.None)
+            if (_currentCompression == ClickHouseCompressionAlgorithm.None)
                 return _buffer.GetMemory(sizeHint);
 
             if (_compressionEncoder == null)
@@ -308,7 +313,7 @@ namespace Octonica.ClickHouseClient
 
         private Memory<byte> GetMemory()
         {
-            if (_currentCompression == CompressionAlgorithm.None)
+            if (_currentCompression == ClickHouseCompressionAlgorithm.None)
                 return _buffer.GetMemory();
 
             if (_compressionEncoder == null)
@@ -319,7 +324,7 @@ namespace Octonica.ClickHouseClient
 
         private void Advance(int bytes)
         {
-            if (_currentCompression != CompressionAlgorithm.None)
+            if (_currentCompression != ClickHouseCompressionAlgorithm.None)
             {
                 if (_compressionEncoder == null)
                     throw new ClickHouseException(ClickHouseErrorCodes.InternalError, "Internal error. An encoder is not initialized.");

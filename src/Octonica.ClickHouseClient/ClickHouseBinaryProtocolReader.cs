@@ -33,7 +33,7 @@ namespace Octonica.ClickHouseClient
         private readonly Stream _stream;
         private readonly int _bufferSize;
 
-        private CompressionAlgorithm _currentCompression;
+        private ClickHouseCompressionAlgorithm _currentCompression;
 
         private CompressionDecoderBase? _compressionDecoder;
 
@@ -44,32 +44,53 @@ namespace Octonica.ClickHouseClient
             _bufferSize = bufferSize;
         }
 
-        internal void BeginDecompress(CompressionAlgorithm algorithm)
+        internal async ValueTask BeginDecompress(bool async, CancellationToken cancellationToken)
         {
-            if (algorithm != CompressionAlgorithm.None)
+            byte algorithmIdentifier;
+            while (true)
             {
-                if (_compressionDecoder != null && _compressionDecoder.Algorithm != algorithm)
+                var buffer = await ReadFromPipe(async, cancellationToken);
+                if (buffer.Length > CompressionDecoderBase.AlgorithmIdentifierOffset)
                 {
-                    _compressionDecoder?.Dispose();
-                    _compressionDecoder = null;
+                    algorithmIdentifier = buffer.Slice(CompressionDecoderBase.AlgorithmIdentifierOffset).FirstSpan[0];
+                    break;
                 }
-                else
-                {
-                    _compressionDecoder?.Reset();
-                }
+
+                await AdvanceBuffer(async, cancellationToken);
             }
 
+            var algorithm = algorithmIdentifier switch
+            {
+                CompressionMethodCodes.Lz4 => ClickHouseCompressionAlgorithm.Lz4,
+                CompressionMethodCodes.Zstd => ClickHouseCompressionAlgorithm.Zstd,
+                _ => throw new ClickHouseException(
+                    ClickHouseErrorCodes.CompressionDecoderError,
+                    $"An unexpected compression algorithm identifier was received: 0x{algorithmIdentifier:X}.")
+            };
+
+            if (_compressionDecoder != null && _compressionDecoder.Algorithm == algorithm)
+            {
+                _compressionDecoder.Reset();
+            }
+            else
+            {
+                _compressionDecoder?.Dispose();
+                _compressionDecoder = CreateDecoder(algorithm);
+            }
+
+            _currentCompression = _compressionDecoder.Algorithm;
+        }
+
+        private CompressionDecoderBase CreateDecoder(ClickHouseCompressionAlgorithm algorithm)
+        {
             switch (algorithm)
             {
-                case CompressionAlgorithm.None:
-                    _currentCompression = algorithm;
-                    return;
-                case CompressionAlgorithm.Lz4:
-                    if (_compressionDecoder == null)
-                        _compressionDecoder = new Lz4CompressionDecoder(_bufferSize);
+                case ClickHouseCompressionAlgorithm.Lz4:
+                    return new Lz4CompressionDecoder(_bufferSize);
 
-                    _currentCompression = algorithm;
-                    break;
+                case ClickHouseCompressionAlgorithm.Zstd:
+                    return new ZstdCompressionDecoder(_bufferSize);
+
                 default:
                     throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, null);
             }
@@ -77,7 +98,7 @@ namespace Octonica.ClickHouseClient
 
         internal void EndDecompress()
         {
-            _currentCompression = CompressionAlgorithm.None;
+            _currentCompression = ClickHouseCompressionAlgorithm.None;
         }
 
         public async ValueTask<string> ReadString(bool async, CancellationToken cancellationToken)
@@ -227,7 +248,7 @@ namespace Octonica.ClickHouseClient
 
         internal bool TryPeekByte(out byte value)
         {
-            if (_currentCompression != CompressionAlgorithm.None)
+            if (_currentCompression != ClickHouseCompressionAlgorithm.None)
                 throw new NotImplementedException();
 
             var readResult = _buffer.Read();
@@ -296,7 +317,7 @@ namespace Octonica.ClickHouseClient
 
         private async ValueTask<ReadOnlySequence<byte>> Read(bool async, CancellationToken cancellationToken)
         {
-            if (_currentCompression == CompressionAlgorithm.None)
+            if (_currentCompression == ClickHouseCompressionAlgorithm.None)
                 return await ReadFromPipe(async, cancellationToken);
 
             if (_compressionDecoder == null)
@@ -329,7 +350,7 @@ namespace Octonica.ClickHouseClient
 
         private void AdvanceReader(ReadOnlySequence<byte> readResult, int consumedPosition)
         {
-            if (_currentCompression == CompressionAlgorithm.None)
+            if (_currentCompression == ClickHouseCompressionAlgorithm.None)
             {
                 _buffer.ConfirmRead(consumedPosition);
             }
@@ -344,7 +365,7 @@ namespace Octonica.ClickHouseClient
 
         internal async ValueTask Advance(bool async, CancellationToken cancellationToken)
         {
-            if (_currentCompression != CompressionAlgorithm.None)
+            if (_currentCompression != ClickHouseCompressionAlgorithm.None)
             {
                 if (_compressionDecoder == null)
                     throw new ClickHouseException(ClickHouseErrorCodes.InternalError, "Internal error. A decoder is not initialized.");

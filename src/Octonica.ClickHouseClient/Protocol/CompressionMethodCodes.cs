@@ -1,5 +1,5 @@
-﻿#region License Apache 2.0
-/* Copyright 2019-2021 Octonica
+#region License Apache 2.0
+/* Copyright 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,11 +15,14 @@
  */
 #endregion
 
-namespace Octonica.ClickHouseClient.Protocol
+namespace Octonica.ClickHouseClient.Protocol;
+
+/// <summary>
+/// https://github.com/ClickHouse/ClickHouse/blob/master/src/Compression/CompressionInfo.h
+/// </summary>
+internal static class CompressionMethodCodes
 {
-    internal enum CompressionAlgorithm
-    {
-        None = 0,
-        Lz4 = 1
-    }
+    public const byte Lz4 = 0x82;
+
+    public const byte Zstd = 0x90;
 }

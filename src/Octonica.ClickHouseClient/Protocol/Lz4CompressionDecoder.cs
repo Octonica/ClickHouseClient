@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2019-2020 Octonica
+/* Copyright 2019-2020, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,7 +24,7 @@ namespace Octonica.ClickHouseClient.Protocol
     {
         protected override byte AlgorithmIdentifier => 0x82;
 
-        public override CompressionAlgorithm Algorithm => CompressionAlgorithm.Lz4;
+        public override ClickHouseCompressionAlgorithm Algorithm => ClickHouseCompressionAlgorithm.Lz4;
         
         public Lz4CompressionDecoder(int bufferSize)
             : base(bufferSize)

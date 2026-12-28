@@ -31,7 +31,7 @@ namespace Octonica.ClickHouseClient.Protocol
 
         protected override byte AlgorithmIdentifier => 0x82;
 
-        public override CompressionAlgorithm Algorithm => CompressionAlgorithm.Lz4;
+        public override ClickHouseCompressionAlgorithm Algorithm => ClickHouseCompressionAlgorithm.Lz4;
 
         public Lz4CompressionEncoder(int bufferSize, int blockSize)
             : base(bufferSize)

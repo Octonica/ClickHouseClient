@@ -37,7 +37,7 @@ namespace Octonica.ClickHouseClient.Protocol
 
         protected abstract byte AlgorithmIdentifier { get; }
 
-        public abstract CompressionAlgorithm Algorithm { get; }
+        public abstract ClickHouseCompressionAlgorithm Algorithm { get; }
 
         protected CompressionEncoderBase(int bufferSize)
         {

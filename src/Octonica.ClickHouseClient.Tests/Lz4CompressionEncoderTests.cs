@@ -65,7 +65,7 @@ public class Lz4CompressionEncoderTests
         }
     }
 
-    private static byte[] CreateData(DataKind kind, int size)
+    internal static byte[] CreateData(DataKind kind, int size)
     {
         var data = new byte[size];
         switch (kind)

@@ -92,9 +92,10 @@ to get agreement on the API before writing the implementation.
 package it references is a package they are forced to take, and potentially a version conflict they
 have to resolve. We do not want to lock users into anything non-standard.
 
-So: **please do not add a `PackageReference`.** The library has exactly one runtime dependency,
-`K4os.Compression.LZ4`, because the native protocol requires LZ4 and there is no such thing in the base
-class library. The bar for a second one is very high.
+So: **please do not add a `PackageReference`.** The library has two runtime dependencies.
+`K4os.Compression.LZ4` is required because the native protocol uses LZ4 and the base class library
+does not provide it. `ZstdSharp.Port` is required on .NET 8 and .NET 10 because the built-in ZSTD
+codec is available only from .NET 11. The bar for another one is very high.
 
 If a feature seems to need an external library, the usual answer is to expose an extension point
 instead and let the user plug their own implementation in. Extensibility interfaces and hooks of that
