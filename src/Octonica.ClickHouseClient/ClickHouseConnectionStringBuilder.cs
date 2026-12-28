@@ -28,6 +28,9 @@ namespace Octonica.ClickHouseClient
     /// </summary>
     public class ClickHouseConnectionStringBuilder : DbConnectionStringBuilder
     {
+        // The name of the obsolete property Compress. The connection string keyword is still supported.
+        private const string CompressKey = "Compress";
+
         private static readonly HashSet<string> AllProperties;
 
         /// <summary>
@@ -61,9 +64,15 @@ namespace Octonica.ClickHouseClient
         public const string DefaultClientName = "Octonica.ClickHouseClient";
 
         /// <summary>
-        /// The default value (<see langword="true"/>). indicating whether the compression (LZ4) is enabled.
+        /// The default value (<see langword="true"/>). indicating whether the compression is enabled.
         /// </summary>
+        [Obsolete("DefaultCompress was replaced with " + nameof(DefaultCompressionAlgorithm) + ".")]
         public const bool DefaultCompress = true;
+
+        /// <summary>
+        /// The default value for the compression algorithm is <see cref="ClickHouseCompressionAlgorithm.Lz4"/>.
+        /// </summary>
+        public const ClickHouseCompressionAlgorithm DefaultCompressionAlgorithm = ClickHouseCompressionAlgorithm.Lz4;
 
         /// <summary>
         /// The default version of the client. This value is equal to the version of the assembly Octonica.ClickHouseClient.
@@ -167,13 +176,30 @@ namespace Octonica.ClickHouseClient
         }
 
         /// <summary>
-        /// Gets or sets the value indicating whether the compression (LZ4) of data is enabled.
+        /// Gets or sets the value indicating whether the compression of data is enabled.
+        /// The assigned value is ignored if <see cref="CompressionAlgorithm"/> is explicitly defined.
+        /// Otherwise <see langword="false"/> is equivalent to <see cref="ClickHouseCompressionAlgorithm.None"/>.
         /// </summary>
-        /// <returns><see langword="true"/> if compression is enabled; otherwise <see langword="true"/>. The default value is <see cref="DefaultCompress"/>.</returns>
+        /// <returns><see langword="true"/> if the value of <see cref="CompressionAlgorithm"/> is not <see cref="ClickHouseCompressionAlgorithm.None"/>; otherwise <see langword="false"/>.</returns>
+        [Obsolete("Compress was replaced with " + nameof(CompressionAlgorithm) + ".")]
         public bool Compress
         {
-            get => GetBoolOrDefault(nameof(Compress), DefaultCompress);
-            set => this[nameof(Compress)] = value;
+            get => CompressionAlgorithm != ClickHouseCompressionAlgorithm.None;
+            set => this[CompressKey] = value;
+        }
+
+        /// <summary>
+        /// Gets or sets the algorithm which the client uses to compress data sent to the server.
+        /// See <see cref="ClickHouseCompressionAlgorithm"/> for details.
+        /// </summary>
+        /// <returns>The compression algorithm. The default value is <see cref="DefaultCompressionAlgorithm"/>.</returns>
+        public ClickHouseCompressionAlgorithm CompressionAlgorithm
+        {
+            get => GetEnumOrDefault(
+                nameof(CompressionAlgorithm),
+                GetBoolOrDefault(CompressKey, true) ? DefaultCompressionAlgorithm : ClickHouseCompressionAlgorithm.None);
+            // The default value must be stored too, because an explicitly defined algorithm takes precedence over Compress=false
+            set => this[nameof(CompressionAlgorithm)] = value.ToString("G");
         }
 
         /// <summary>
@@ -296,7 +322,8 @@ namespace Octonica.ClickHouseClient
                 nameof(ClientName),
                 nameof(ClientVersion),
                 nameof(CommandTimeout),
-                nameof(Compress),
+                CompressKey,
+                nameof(CompressionAlgorithm),
                 nameof(Database),
                 nameof(Host),
                 nameof(Password),
@@ -344,7 +371,6 @@ namespace Octonica.ClickHouseClient
             Database = settings.Database;
             ReadWriteTimeout = settings.ReadWriteTimeout;
             BufferSize = settings.BufferSize;
-            Compress = settings.Compress;
             CommandTimeout = settings.CommandTimeout;
             TlsMode = settings.TlsMode;
             RootCertificate = settings.RootCertificate;
@@ -352,6 +378,10 @@ namespace Octonica.ClickHouseClient
             ParametersMode = settings.ParametersMode;
             BusyConnectionMode = settings.BusyConnectionMode;
             QuotaKey = settings.QuotaKey;
+
+            // The default algorithm is not stored, so that Compress=false still can disable compression in the copy
+            if (settings.CompressionAlgorithm != DefaultCompressionAlgorithm)
+                CompressionAlgorithm = settings.CompressionAlgorithm;
 
             if (settings.ClientName != DefaultClientName)
                 ClientName = settings.ClientName;

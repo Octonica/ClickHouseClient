@@ -16,6 +16,9 @@
 #endregion
 
 using System;
+#if !NET11_0_OR_GREATER
+using Octonica.ClickHouseClient.Exceptions;
+#endif
 using Xunit;
 
 namespace Octonica.ClickHouseClient.Tests
@@ -39,7 +42,7 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.Equal(42, settings.ReadWriteTimeout);
             Assert.Equal("ClickHouse.NetCore Tests", settings.ClientName);
             Assert.Equal(new ClickHouseVersion(3, 2, 1), settings.ClientVersion);
-            Assert.Equal(false, settings.Compress);
+            Assert.Equal(ClickHouseCompressionAlgorithm.None, settings.CompressionAlgorithm);
         }
 
         [Fact]
@@ -116,7 +119,12 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.Equal(ClickHouseConnectionStringBuilder.DefaultClientVersion, settings.ClientVersion);
             ++checkedPropertiesCount;
 
+#pragma warning disable CS0618 // Obsolete members must keep working
             Assert.Equal(ClickHouseConnectionStringBuilder.DefaultCompress, settings.Compress);
+#pragma warning restore CS0618
+            ++checkedPropertiesCount;
+
+            Assert.Equal(ClickHouseConnectionStringBuilder.DefaultCompressionAlgorithm, settings.CompressionAlgorithm);
             ++checkedPropertiesCount;
 
             Assert.Equal(ClickHouseConnectionStringBuilder.DefaultCommandTimeout, settings.CommandTimeout);
@@ -156,7 +164,8 @@ namespace Octonica.ClickHouseClient.Tests
                 "ReadWriteTimeout=42; " +
                 "clientname=ClickHouse.NetCore Tests;" +
                 "clientversion=3.2.1;" +
-                $"COMPRESS={!ClickHouseConnectionStringBuilder.DefaultCompress};" +
+                "COMPRESS=true;" +
+                "CompressionAlgorithm=nOnE;" +
                 "CommandTimeout=123;" +
                 "TLSMode=rEqUIrE;" +
                 "RootCertificate=/usr/local/share/ca-certificates/Yandex/YandexInternalRootCA.pem;" +
@@ -199,7 +208,12 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.Equal(new ClickHouseVersion(3, 2, 1), settings.ClientVersion);
             ++checkedPropertiesCount;
 
-            Assert.Equal(!ClickHouseConnectionStringBuilder.DefaultCompress, settings.Compress);
+#pragma warning disable CS0618 // Obsolete members must keep working
+            Assert.False(settings.Compress);
+#pragma warning restore CS0618
+            ++checkedPropertiesCount;
+
+            Assert.Equal(ClickHouseCompressionAlgorithm.None, settings.CompressionAlgorithm);
             ++checkedPropertiesCount;
 
             Assert.Equal(123, settings.CommandTimeout);
@@ -225,6 +239,75 @@ namespace Octonica.ClickHouseClient.Tests
 
             Assert.Equal(checkedPropertiesCount, settings.GetType().GetProperties().Length);
         }
+
+        [Theory]
+        [InlineData("", ClickHouseCompressionAlgorithm.Lz4)]
+        [InlineData("Compress=true", ClickHouseCompressionAlgorithm.Lz4)]
+        [InlineData("Compress=false", ClickHouseCompressionAlgorithm.None)]
+        [InlineData("CompressionAlgorithm=None", ClickHouseCompressionAlgorithm.None)]
+        [InlineData("CompressionAlgorithm=lz4", ClickHouseCompressionAlgorithm.Lz4)]
+        [InlineData("Compress=true;CompressionAlgorithm=None", ClickHouseCompressionAlgorithm.None)]
+        [InlineData("Compress=false;CompressionAlgorithm=LZ4", ClickHouseCompressionAlgorithm.Lz4)]
+        [InlineData("CompressionAlgorithm=LZ4;Compress=false", ClickHouseCompressionAlgorithm.Lz4)]
+#if NET11_0_OR_GREATER
+        [InlineData("CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
+        [InlineData("Compress=false;CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
+        [InlineData("CompressionAlgorithm=ZSTD;Compress=false", ClickHouseCompressionAlgorithm.Zstd)]
+        [InlineData("Compress=true;CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
+        [InlineData("CompressionAlgorithm=ZSTD;Compress=true", ClickHouseCompressionAlgorithm.Zstd)]
+#endif
+        public void CompressionAlgorithm(string connectionString, ClickHouseCompressionAlgorithm expected)
+        {
+            var builder = new ClickHouseConnectionStringBuilder("Host=localhost;" + connectionString);
+            Assert.Equal(expected, builder.CompressionAlgorithm);
+
+            var settings = builder.BuildSettings();
+            Assert.Equal(expected, settings.CompressionAlgorithm);
+
+            var settingsCopy = new ClickHouseConnectionStringBuilder(settings).BuildSettings();
+            Assert.Equal(expected, settingsCopy.CompressionAlgorithm);
+
+#pragma warning disable CS0618 // Obsolete members must keep working
+            Assert.Equal(expected != ClickHouseCompressionAlgorithm.None, builder.Compress);
+            Assert.Equal(expected != ClickHouseCompressionAlgorithm.None, settings.Compress);
+#pragma warning restore CS0618
+        }
+
+        [Fact]
+        public void ObsoleteCompressProperty()
+        {
+#pragma warning disable CS0618 // Obsolete members must keep working
+            var builder = new ClickHouseConnectionStringBuilder { Host = "localhost", Compress = false };
+            Assert.Equal(ClickHouseCompressionAlgorithm.None, builder.CompressionAlgorithm);
+
+            // An explicitly defined algorithm takes precedence, even if it's the default one
+            builder.CompressionAlgorithm = ClickHouseCompressionAlgorithm.Lz4;
+            Assert.Equal(ClickHouseCompressionAlgorithm.Lz4, builder.BuildSettings().CompressionAlgorithm);
+            Assert.True(builder.Compress);
+
+            // Compression still can be disabled in a copy of the default settings
+            var defaultSettings = new ClickHouseConnectionStringBuilder { Host = "localhost" }.BuildSettings();
+            var copy = new ClickHouseConnectionStringBuilder(defaultSettings) { Compress = false };
+            Assert.Equal(ClickHouseCompressionAlgorithm.None, copy.BuildSettings().CompressionAlgorithm);
+#pragma warning restore CS0618
+        }
+
+        [Fact]
+        public void InvalidCompressionAlgorithm()
+        {
+            var builder = new ClickHouseConnectionStringBuilder("Host=localhost;CompressionAlgorithm=GZip");
+            Assert.Throws<InvalidOperationException>(() => builder.BuildSettings());
+        }
+
+#if !NET11_0_OR_GREATER
+        [Fact]
+        public void ZstdIsNotSupported()
+        {
+            var builder = new ClickHouseConnectionStringBuilder("Host=localhost;CompressionAlgorithm=ZSTD");
+            var ex = Assert.Throws<ClickHouseException>(() => builder.BuildSettings());
+            Assert.Equal(ClickHouseErrorCodes.FeatureNotImplemented, ex.ErrorCode);
+        }
+#endif
 
         [Fact]
         public void InvalidConnectionString()

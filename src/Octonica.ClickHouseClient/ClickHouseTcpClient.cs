@@ -242,7 +242,7 @@ namespace Octonica.ClickHouseClient
                     messageBuilder.Host = settings.Host;
                     messageBuilder.RemoteAddress = ((IPEndPoint?) _client._client.Client.RemoteEndPoint)?.ToString();
                     messageBuilder.ProtocolRevision = _client.ServerInfo.Revision;
-                    messageBuilder.CompressionEnabled = _client._settings.Compress;
+                    messageBuilder.CompressionEnabled = _client._settings.CompressionAlgorithm != ClickHouseCompressionAlgorithm.None;
 
                     queryMessage = messageBuilder.Build();
                     if (queryMessage.Settings != null)
@@ -339,8 +339,7 @@ namespace Octonica.ClickHouseClient
                 writer.Write7BitInt32((int) ClientMessageCode.Data);
                 writer.WriteString(table.TableName);
 
-                var compression = _client._settings.Compress ? CompressionAlgorithm.Lz4 : CompressionAlgorithm.None;
-                writer.BeginCompress(compression, _client._settings.CompressionBlockSize);
+                writer.BeginCompress(_client._settings.CompressionAlgorithm, _client._settings.CompressionBlockSize);
 
                 writer.WriteByte(BlockFieldCodes.IsOverflows);
                 writer.WriteBool(false); // is overflow
@@ -408,19 +407,18 @@ namespace Octonica.ClickHouseClient
 
             public async ValueTask<string> ReadTableColumns(bool async, CancellationToken cancellationToken)
             {
-                var compression = CompressionAlgorithm.None;
-                if (ServerInfo.Revision >= ClickHouseProtocolRevisions.MinRevisionWithCompressedLogsProfileEventsColumns)
-                    compression = _client._settings.Compress ? CompressionAlgorithm.Lz4 : CompressionAlgorithm.None;
+                var withDecompression =
+                    ServerInfo.Revision >= ClickHouseProtocolRevisions.MinRevisionWithCompressedLogsProfileEventsColumns
+                    && _client._settings.CompressionAlgorithm != ClickHouseCompressionAlgorithm.None;
 
                 var reader = _client._reader;
-                if (compression != CompressionAlgorithm.None)
-                    reader.BeginDecompress(compression);
+                if (withDecompression)
+                    await reader.BeginDecompress(async, cancellationToken);
 
                 await reader.ReadString(async, cancellationToken);
                 var result = await reader.ReadString(async, cancellationToken);
 
-                if (compression != CompressionAlgorithm.None)
-                    reader.EndDecompress();
+                reader.EndDecompress();
 
                 return result;
             }
@@ -467,9 +465,9 @@ namespace Octonica.ClickHouseClient
             {
                 CheckDisposed();
 
-                var compression = withDecompression && _client._settings.Compress ? CompressionAlgorithm.Lz4 : CompressionAlgorithm.None;
                 var reader = _client._reader;
-                reader.BeginDecompress(compression);
+                if (withDecompression && _client._settings.CompressionAlgorithm != ClickHouseCompressionAlgorithm.None)
+                    await reader.BeginDecompress(async, cancellationToken);
 
                 int blockFieldCode;
                 bool isOverflows = false;

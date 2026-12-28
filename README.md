@@ -5,7 +5,7 @@ This is an implementation of .NET Core driver for ClickHouse in a form of ADO.NE
 
 ### Features
 * supports binary protocol
-* compression (send and recieve)
+* compression (send and recieve): LZ4, ZSTD (requires .NET 11 or later)
 * timezones
 * most clickhouse [column types](docs/TypeMapping.md) are supported ([aggregating ones](https://clickhouse.tech/docs/en/sql_reference/data_types/aggregatefunction/) are under development)
 * full support for .net async ADO.NET API
@@ -25,6 +25,14 @@ ConnectionString syntax:
 `Host=<host>;Port=<port>;Database=<db>;Password=<pass>`, e.g. `"Host=127.0.0.1;Password=P@ssw0rd; Database=db` additionally, if you want to build a connection string via code you can use `ClickHouseConnectionStringBuilder`.
 
 Entry point for API is ADO .NET DbConnection Class: `Octonica.ClickHouse.ClickHouseConnection`.
+
+#### Compression
+The connection setting `CompressionAlgorithm` defines how the client compresses data sent to the server: `Lz4` (default), `Zstd` (requires .NET 11 or later) or `None`. The value `None` disables compression in both directions.
+
+The server chooses the algorithm for its responses on its own, based on the server setting `network_compression_method`. The client detects it automatically. ClickHouse 26.9 and later uses ZSTD by default, which can be read only on .NET 11 or later. On earlier versions of .NET set `network_compression_method` to `LZ4` in the server's user profile or in the command settings, or add `CompressionAlgorithm=None` to the connection string:
+```csharp
+cmd.Settings.Add("network_compression_method", "LZ4");
+```
 
 ### Extended API
 In order to provide non-ADO.NET complaint data manipulation functionality, proprietary [ClickHouseColumnWriter](docs/ClickHouseColumnWriter.md) API exists.

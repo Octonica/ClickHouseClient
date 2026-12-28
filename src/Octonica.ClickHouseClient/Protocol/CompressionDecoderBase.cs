@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2019-2020 Octonica
+/* Copyright 2019-2020, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +24,11 @@ namespace Octonica.ClickHouseClient.Protocol
 {
     internal abstract class CompressionDecoderBase : IDisposable
     {
+        /// <summary>
+        /// The position of the algorithm's identifier in the header of a compressed block. It follows the CityHash checksum.
+        /// </summary>
+        public const int AlgorithmIdentifierOffset = 16;
+
         private readonly int _bufferSize;
 
         private byte[]? _compressedBuffer;
@@ -37,7 +42,7 @@ namespace Octonica.ClickHouseClient.Protocol
 
         protected abstract byte AlgorithmIdentifier { get; }
 
-        public abstract CompressionAlgorithm Algorithm { get; }
+        public abstract ClickHouseCompressionAlgorithm Algorithm { get; }
 
         public bool IsCompleted => _compressedPosition == _compressedSize;
 
@@ -146,9 +151,11 @@ namespace Octonica.ClickHouseClient.Protocol
             {
                 var sourceSpan = new Span<byte>(_compressedBuffer, 0, _compressedSize);
                 var targetSpan = new Span<byte>(_decompressedBuffer, _decompressedAvailable, _decompressedSize - _decompressedAvailable);
-                _decompressedAvailable += Decode(sourceSpan, targetSpan);
+                var decodedSize = Decode(sourceSpan, targetSpan);
+                if (decodedSize != targetSpan.Length)
+                    throw new ClickHouseException(ClickHouseErrorCodes.CompressionDecoderError, $"The compressed block is corrupted. Algorithm: {Algorithm}. Compressed size: {_compressedSize}. Expected decompressed size: {targetSpan.Length}.");
 
-                Debug.Assert(_decompressedAvailable == _decompressedSize);
+                _decompressedAvailable += decodedSize;
             }
 
             return (int) sequencePart.Length;

@@ -16,6 +16,9 @@
 #endregion
 
 using System;
+#if !NET11_0_OR_GREATER
+using Octonica.ClickHouseClient.Exceptions;
+#endif
 
 namespace Octonica.ClickHouseClient
 {
@@ -72,9 +75,16 @@ namespace Octonica.ClickHouseClient
         public int BufferSize { get; }
 
         /// <summary>
-        /// Gets the value indicating whether the compression (LZ4) of data is enabled.
+        /// Gets the value indicating whether the compression of data is enabled.
         /// </summary>
-        public bool Compress { get; }
+        [Obsolete("Compress was replaced with " + nameof(CompressionAlgorithm) + ".")]
+        public bool Compress => CompressionAlgorithm != ClickHouseCompressionAlgorithm.None;
+
+        /// <summary>
+        /// Gets the algorithm which the client uses to compress data sent to the server.
+        /// See <see cref="ClickHouseCompressionAlgorithm"/> for details.
+        /// </summary>
+        public ClickHouseCompressionAlgorithm CompressionAlgorithm { get; }
 
         /// <summary>
         /// Gets the command timeout in <b>seconds</b>. This timeout will be used to initialize the property <see cref= "ClickHouseCommand.CommandTimeout"/> of the command.
@@ -134,7 +144,7 @@ namespace Octonica.ClickHouseClient
             BufferSize = builder.BufferSize;
             ClientName = builder.ClientName;
             ClientVersion = builder.ClientVersion;
-            Compress = builder.Compress;
+            CompressionAlgorithm = builder.CompressionAlgorithm;
             CommandTimeout = builder.CommandTimeout;
             TlsMode = builder.TlsMode;
             RootCertificate = builder.RootCertificate;
@@ -142,6 +152,15 @@ namespace Octonica.ClickHouseClient
             ParametersMode = builder.ParametersMode;
             BusyConnectionMode = builder.BusyConnectionMode;
             QuotaKey = string.IsNullOrEmpty(builder.QuotaKey) ? null : builder.QuotaKey;
+
+#if !NET11_0_OR_GREATER
+            if (CompressionAlgorithm == ClickHouseCompressionAlgorithm.Zstd)
+            {
+                throw new ClickHouseException(
+                    ClickHouseErrorCodes.FeatureNotImplemented,
+                    $"The compression algorithm \"{CompressionAlgorithm}\" requires .NET 11 or later.");
+            }
+#endif
         }
 
         private static byte[]? ParseHashString(string? hashString)
