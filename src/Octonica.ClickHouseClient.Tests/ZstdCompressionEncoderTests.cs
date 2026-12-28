@@ -15,8 +15,6 @@
  */
 #endregion
 
-#if NET11_0_OR_GREATER
-
 using System.Linq;
 using Octonica.ClickHouseClient.Protocol;
 using Xunit;
@@ -68,5 +66,3 @@ public class ZstdCompressionEncoderTests
         }
     }
 }
-
-#endif

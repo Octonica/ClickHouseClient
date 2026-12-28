@@ -18,7 +18,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Octonica.ClickHouseClient.Exceptions;
 using Xunit;
 
 namespace Octonica.ClickHouseClient.Tests;
@@ -32,18 +31,15 @@ public class CompressionTests : ClickHouseTestsBase
     [InlineData(ClickHouseCompressionAlgorithm.None, "LZ4")]
     [InlineData(ClickHouseCompressionAlgorithm.None, "ZSTD")]
     [InlineData(ClickHouseCompressionAlgorithm.Lz4, "LZ4")]
-#if NET11_0_OR_GREATER
     [InlineData(ClickHouseCompressionAlgorithm.Lz4, "ZSTD")]
     [InlineData(ClickHouseCompressionAlgorithm.Zstd, "LZ4")]
     [InlineData(ClickHouseCompressionAlgorithm.Zstd, "ZSTD")]
-#endif
     public async Task ReadResponse(ClickHouseCompressionAlgorithm clientAlgorithm, string serverMethod)
     {
         await using var connection = await OpenConnectionAsync(GetSettings(clientAlgorithm), TestContext.Current.CancellationToken);
         await CheckResponse(connection, serverMethod);
     }
 
-#if NET11_0_OR_GREATER
     [Fact]
     public async Task ServerMethodChangesBetweenQueries()
     {
@@ -51,23 +47,11 @@ public class CompressionTests : ClickHouseTestsBase
         foreach (var serverMethod in new[] { "LZ4", "ZSTD", "LZ4" })
             await CheckResponse(connection, serverMethod);
     }
-#else
-    [Fact]
-    public async Task ZstdResponseIsNotSupported()
-    {
-        await using var connection = await OpenConnectionAsync(GetSettings(ClickHouseCompressionAlgorithm.Lz4), TestContext.Current.CancellationToken);
-
-        var ex = await Assert.ThrowsAnyAsync<ClickHouseException>(() => CheckResponse(connection, "ZSTD"));
-        Assert.Equal(ClickHouseErrorCodes.FeatureNotImplemented, ex.ErrorCode);
-    }
-#endif
 
     [Theory]
     [InlineData(ClickHouseCompressionAlgorithm.None)]
     [InlineData(ClickHouseCompressionAlgorithm.Lz4)]
-#if NET11_0_OR_GREATER
     [InlineData(ClickHouseCompressionAlgorithm.Zstd)]
-#endif
     public async Task BulkInsert(ClickHouseCompressionAlgorithm clientAlgorithm)
     {
         var ct = TestContext.Current.CancellationToken;

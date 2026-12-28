@@ -89,15 +89,7 @@ namespace Octonica.ClickHouseClient
                     return new Lz4CompressionDecoder(_bufferSize);
 
                 case ClickHouseCompressionAlgorithm.Zstd:
-#if NET11_0_OR_GREATER
                     return new ZstdCompressionDecoder(_bufferSize);
-#else
-                    throw new ClickHouseException(
-                        ClickHouseErrorCodes.FeatureNotImplemented,
-                        "The server's response is compressed with ZSTD. ZSTD decompression requires .NET 11 or later. " +
-                        "Alternatively, set network_compression_method=LZ4 in the command settings or in the server's user profile, " +
-                        $"or disable compression with {nameof(ClickHouseConnectionStringBuilder.CompressionAlgorithm)}={nameof(ClickHouseCompressionAlgorithm.None)} in the connection string.");
-#endif
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, null);

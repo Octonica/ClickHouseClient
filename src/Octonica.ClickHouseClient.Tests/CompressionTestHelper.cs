@@ -55,9 +55,7 @@ internal static class CompressionTestHelper
         return algorithm switch
         {
             ClickHouseCompressionAlgorithm.Lz4 => new Lz4CompressionEncoder(bufferSize, blockSize),
-#if NET11_0_OR_GREATER
             ClickHouseCompressionAlgorithm.Zstd => new ZstdCompressionEncoder(bufferSize, blockSize),
-#endif
             _ => throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, null)
         };
     }
@@ -120,10 +118,13 @@ internal static class CompressionTestHelper
             case ClickHouseCompressionAlgorithm.Lz4:
                 return LZ4Codec.Decode(source, target);
 
-#if NET11_0_OR_GREATER
             case ClickHouseCompressionAlgorithm.Zstd:
+#if NET11_0_OR_GREATER
                 Assert.True(System.IO.Compression.ZstandardDecoder.TryDecompress(source, target, out var bytesWritten));
                 return bytesWritten;
+#else
+                using (var decompressor = new ZstdSharp.Decompressor())
+                    return decompressor.Unwrap(source, target);
 #endif
 
             default:

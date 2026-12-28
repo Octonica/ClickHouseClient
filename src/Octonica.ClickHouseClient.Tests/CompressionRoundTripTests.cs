@@ -41,9 +41,7 @@ public class CompressionRoundTripTests
     private static readonly ClickHouseCompressionAlgorithm[] SupportedAlgorithms =
     {
         ClickHouseCompressionAlgorithm.Lz4,
-#if NET11_0_OR_GREATER
         ClickHouseCompressionAlgorithm.Zstd
-#endif
     };
 
     public static TheoryData<ClickHouseCompressionAlgorithm, DataKind, int, int> SplitCases
@@ -135,7 +133,6 @@ public class CompressionRoundTripTests
         Assert.Contains("0x97", ex.Message);
     }
 
-#if NET11_0_OR_GREATER
     [Theory]
     [InlineData(ClickHouseCompressionAlgorithm.Lz4, ClickHouseCompressionAlgorithm.Zstd)]
     [InlineData(ClickHouseCompressionAlgorithm.Zstd, ClickHouseCompressionAlgorithm.Lz4)]
@@ -190,20 +187,6 @@ public class CompressionRoundTripTests
         var ex = await Assert.ThrowsAsync<ClickHouseException>(() => ReadCompressed(reader, decompressedSize, false));
         Assert.Equal(ClickHouseErrorCodes.CompressionDecoderError, ex.ErrorCode);
     }
-#else
-    [Fact]
-    public async Task ZstdIsNotSupported()
-    {
-        // The reader must report the problem as soon as it receives the method byte
-        var header = new byte[FullHeaderSize];
-        header[16] = 0x90;
-
-        using var reader = new ClickHouseBinaryProtocolReader(new PartialReadStream(header, 4096), 4096);
-        var ex = await Assert.ThrowsAsync<ClickHouseException>(() => ReadCompressed(reader, 1, false));
-        Assert.Equal(ClickHouseErrorCodes.FeatureNotImplemented, ex.ErrorCode);
-        Assert.Contains("network_compression_method=LZ4", ex.Message);
-    }
-#endif
 
     private static async Task<byte[]> ReadCompressed(ClickHouseBinaryProtocolReader reader, int size, bool async)
     {

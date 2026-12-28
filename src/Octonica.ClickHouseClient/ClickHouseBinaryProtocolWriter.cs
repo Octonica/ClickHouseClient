@@ -110,12 +110,10 @@ namespace Octonica.ClickHouseClient
                     _compressionEncoder = new Lz4CompressionEncoder(_bufferSize, compressionBlockSize);
                     break;
 
-#if NET11_0_OR_GREATER
                 case ClickHouseCompressionAlgorithm.Zstd:
                     _currentCompression = algorithm;
                     _compressionEncoder = new ZstdCompressionEncoder(_bufferSize, compressionBlockSize);
                     break;
-#endif
 
                 default:
                     throw new NotSupportedException($"Compression algorithm \"{algorithm}\" is not supported.");

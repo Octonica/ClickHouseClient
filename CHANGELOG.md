@@ -3,13 +3,12 @@
 #### New Feature
 
 * Added support for .NET 11.
-* Added support for ZSTD compression on .NET 11 and later. The client detects the algorithm of the server's response (LZ4 or ZSTD) automatically,
+* Added support for ZSTD compression. The client detects the algorithm of the server's response (LZ4 or ZSTD) automatically,
   so it can read from ClickHouse 26.9 and later, where ZSTD is the default value of `network_compression_method`.
-  On .NET 8 and .NET 10 a ZSTD response causes a `ClickHouseException` with the error code `ClickHouseErrorCodes.FeatureNotImplemented`.
-  To avoid it set `network_compression_method` to `LZ4` or disable compression
+  On .NET 11 and later the client uses the built-in ZSTD codec. On .NET 8 and .NET 10 it uses `ZstdSharp.Port`
   ([#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
 * Added the connection setting `CompressionAlgorithm` (`ClickHouseCompressionAlgorithm`: `None`, `Lz4` or `Zstd`; the default value is `Lz4`).
-  It defines the algorithm for the data sent by the client. `None` disables compression in both directions. `Zstd` requires .NET 11 or later
+  It defines the algorithm for the data sent by the client. `None` disables compression in both directions
   ([#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
 
 #### Backward Incompatible Change
@@ -41,6 +40,7 @@
   so projects that treat warnings as errors should switch to `CompressionAlgorithm` and `DefaultCompressionAlgorithm`
   ([#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
 * Updated the runtime dependency `K4os.Compression.LZ4` from 1.3.8 to 1.3.10.
+* Added the runtime dependency `ZstdSharp.Port` for .NET 8 and .NET 10.
 
 ### Octonica.ClickHouseClient v4.1.10, 2026-12-08
 

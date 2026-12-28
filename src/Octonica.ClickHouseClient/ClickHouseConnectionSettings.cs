@@ -16,9 +16,6 @@
 #endregion
 
 using System;
-#if !NET11_0_OR_GREATER
-using Octonica.ClickHouseClient.Exceptions;
-#endif
 
 namespace Octonica.ClickHouseClient
 {
@@ -152,15 +149,6 @@ namespace Octonica.ClickHouseClient
             ParametersMode = builder.ParametersMode;
             BusyConnectionMode = builder.BusyConnectionMode;
             QuotaKey = string.IsNullOrEmpty(builder.QuotaKey) ? null : builder.QuotaKey;
-
-#if !NET11_0_OR_GREATER
-            if (CompressionAlgorithm == ClickHouseCompressionAlgorithm.Zstd)
-            {
-                throw new ClickHouseException(
-                    ClickHouseErrorCodes.FeatureNotImplemented,
-                    $"The compression algorithm \"{CompressionAlgorithm}\" requires .NET 11 or later.");
-            }
-#endif
         }
 
         private static byte[]? ParseHashString(string? hashString)

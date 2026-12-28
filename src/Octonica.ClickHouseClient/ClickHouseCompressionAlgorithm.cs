@@ -22,7 +22,7 @@ namespace Octonica.ClickHouseClient;
 /// </summary>
 /// <remarks>
 /// The server chooses the algorithm for its responses independently, based on the server setting <c>network_compression_method</c>.
-/// The client detects the algorithm of a response automatically. Reading of ZSTD responses requires .NET 11 or later.
+/// The client detects the algorithm of a response automatically.
 /// </remarks>
 public enum ClickHouseCompressionAlgorithm
 {
@@ -37,7 +37,7 @@ public enum ClickHouseCompressionAlgorithm
     Lz4 = 1,
 
     /// <summary>
-    /// Data is compressed with ZSTD. This algorithm requires .NET 11 or later.
+    /// Data is compressed with ZSTD.
     /// </summary>
     Zstd = 2
 }

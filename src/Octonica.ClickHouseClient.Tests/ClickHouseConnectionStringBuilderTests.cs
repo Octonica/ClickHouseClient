@@ -16,9 +16,6 @@
 #endregion
 
 using System;
-#if !NET11_0_OR_GREATER
-using Octonica.ClickHouseClient.Exceptions;
-#endif
 using Xunit;
 
 namespace Octonica.ClickHouseClient.Tests
@@ -249,13 +246,11 @@ namespace Octonica.ClickHouseClient.Tests
         [InlineData("Compress=true;CompressionAlgorithm=None", ClickHouseCompressionAlgorithm.None)]
         [InlineData("Compress=false;CompressionAlgorithm=LZ4", ClickHouseCompressionAlgorithm.Lz4)]
         [InlineData("CompressionAlgorithm=LZ4;Compress=false", ClickHouseCompressionAlgorithm.Lz4)]
-#if NET11_0_OR_GREATER
         [InlineData("CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
         [InlineData("Compress=false;CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
         [InlineData("CompressionAlgorithm=ZSTD;Compress=false", ClickHouseCompressionAlgorithm.Zstd)]
         [InlineData("Compress=true;CompressionAlgorithm=ZSTD", ClickHouseCompressionAlgorithm.Zstd)]
         [InlineData("CompressionAlgorithm=ZSTD;Compress=true", ClickHouseCompressionAlgorithm.Zstd)]
-#endif
         public void CompressionAlgorithm(string connectionString, ClickHouseCompressionAlgorithm expected)
         {
             var builder = new ClickHouseConnectionStringBuilder("Host=localhost;" + connectionString);
@@ -298,16 +293,6 @@ namespace Octonica.ClickHouseClient.Tests
             var builder = new ClickHouseConnectionStringBuilder("Host=localhost;CompressionAlgorithm=GZip");
             Assert.Throws<InvalidOperationException>(() => builder.BuildSettings());
         }
-
-#if !NET11_0_OR_GREATER
-        [Fact]
-        public void ZstdIsNotSupported()
-        {
-            var builder = new ClickHouseConnectionStringBuilder("Host=localhost;CompressionAlgorithm=ZSTD");
-            var ex = Assert.Throws<ClickHouseException>(() => builder.BuildSettings());
-            Assert.Equal(ClickHouseErrorCodes.FeatureNotImplemented, ex.ErrorCode);
-        }
-#endif
 
         [Fact]
         public void InvalidConnectionString()
