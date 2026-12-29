@@ -10,6 +10,8 @@
 * Added the connection setting `CompressionAlgorithm` (`ClickHouseCompressionAlgorithm`: `None`, `Lz4` or `Zstd`; the default value is `Lz4`).
   It defines the algorithm for the data sent by the client. `None` disables compression in both directions
   ([#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
+* Added the connection setting `CompressionLevel`. It is the compression level for the data sent by the client.
+  When the value is not specified, the client uses the default level of the selected algorithm.
 
 #### Backward Incompatible Change
 

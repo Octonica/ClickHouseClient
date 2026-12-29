@@ -203,6 +203,17 @@ namespace Octonica.ClickHouseClient
         }
 
         /// <summary>
+        /// Gets or sets the compression level for the data sent to the server.
+        /// The value is validated only when <see cref="CompressionAlgorithm"/> is not <see cref="ClickHouseCompressionAlgorithm.None"/>.
+        /// </summary>
+        /// <returns>The compression level. <see langword="null"/> if the level is not specified; the encoder then uses its default level.</returns>
+        public int? CompressionLevel
+        {
+            get => GetInt32(nameof(CompressionLevel));
+            set => this[nameof(CompressionLevel)] = value;
+        }
+
+        /// <summary>
         /// Gets or sets the command timeout in <b>seconds</b>. This timeout will be used to initialize the property <see cref= "ClickHouseCommand.CommandTimeout"/> of the command.
         /// </summary>
         /// <returns>The command timeout in seconds. The default value is <see cref="DefaultCommandTimeout"/>.</returns>
@@ -324,6 +335,7 @@ namespace Octonica.ClickHouseClient
                 nameof(CommandTimeout),
                 CompressKey,
                 nameof(CompressionAlgorithm),
+                nameof(CompressionLevel),
                 nameof(Database),
                 nameof(Host),
                 nameof(Password),
@@ -383,6 +395,9 @@ namespace Octonica.ClickHouseClient
             if (settings.CompressionAlgorithm != DefaultCompressionAlgorithm)
                 CompressionAlgorithm = settings.CompressionAlgorithm;
 
+            if (settings.CompressionLevel != null)
+                CompressionLevel = settings.CompressionLevel;
+
             if (settings.ClientName != DefaultClientName)
                 ClientName = settings.ClientName;
 
@@ -428,8 +443,14 @@ namespace Octonica.ClickHouseClient
 
         private int GetInt32OrDefault(string key, int defaultValue)
         {
-            if (!TryGetValue(key, out var value))
-                return defaultValue;
+            var value = GetInt32(key);
+            return value ?? defaultValue;
+        }
+
+        private int? GetInt32(string key)
+        {
+            if (!TryGetValue(key, out var value) || value == null)
+                return null;
 
             if (value is string strValue)
             {
@@ -439,7 +460,7 @@ namespace Octonica.ClickHouseClient
                 return result;
             }
 
-            return (int?) value ?? defaultValue;
+            return (int?) value;
         }
 
         private bool GetBoolOrDefault(string key, bool defaultValue)

@@ -83,7 +83,7 @@ namespace Octonica.ClickHouseClient
             _currentCompression = ClickHouseCompressionAlgorithm.None;
         }
 
-        public void BeginCompress(ClickHouseCompressionAlgorithm algorithm, int compressionBlockSize)
+        public void BeginCompress(ClickHouseCompressionAlgorithm algorithm, int compressionBlockSize, int? compressionLevel)
         {
             if (_compressionEncoder != null)
             {
@@ -107,12 +107,12 @@ namespace Octonica.ClickHouseClient
 
                 case ClickHouseCompressionAlgorithm.Lz4:
                     _currentCompression = algorithm;
-                    _compressionEncoder = new Lz4CompressionEncoder(_bufferSize, compressionBlockSize);
+                    _compressionEncoder = new Lz4CompressionEncoder(_bufferSize, compressionBlockSize, compressionLevel);
                     break;
 
                 case ClickHouseCompressionAlgorithm.Zstd:
                     _currentCompression = algorithm;
-                    _compressionEncoder = new ZstdCompressionEncoder(_bufferSize, compressionBlockSize);
+                    _compressionEncoder = new ZstdCompressionEncoder(_bufferSize, compressionBlockSize, compressionLevel);
                     break;
 
                 default:

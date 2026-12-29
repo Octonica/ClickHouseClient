@@ -29,6 +29,8 @@ Entry point for API is ADO .NET DbConnection Class: `Octonica.ClickHouse.ClickHo
 #### Compression
 The connection setting `CompressionAlgorithm` defines how the client compresses data sent to the server: `Lz4` (default), `Zstd` or `None`. The value `None` disables compression in both directions.
 
+The connection setting `CompressionLevel` defines the compression level for the data sent to the server. When it is not specified, the client uses the default level of the selected algorithm.
+
 The server chooses the algorithm for its responses on its own, based on the server setting `network_compression_method`. The client detects it automatically. ClickHouse 26.9 and later uses ZSTD by default. On .NET 11 and later the client uses the built-in ZSTD codec. On .NET 8 and .NET 10 it uses `ZstdSharp.Port`.
 
 ### Extended API

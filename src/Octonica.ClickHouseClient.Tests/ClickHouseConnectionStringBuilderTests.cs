@@ -16,6 +16,7 @@
 #endregion
 
 using System;
+using Octonica.ClickHouseClient.Protocol;
 using Xunit;
 
 namespace Octonica.ClickHouseClient.Tests
@@ -124,6 +125,9 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.Equal(ClickHouseConnectionStringBuilder.DefaultCompressionAlgorithm, settings.CompressionAlgorithm);
             ++checkedPropertiesCount;
 
+            Assert.Null(settings.CompressionLevel);
+            ++checkedPropertiesCount;
+
             Assert.Equal(ClickHouseConnectionStringBuilder.DefaultCommandTimeout, settings.CommandTimeout);
             ++checkedPropertiesCount;
 
@@ -163,6 +167,7 @@ namespace Octonica.ClickHouseClient.Tests
                 "clientversion=3.2.1;" +
                 "COMPRESS=true;" +
                 "CompressionAlgorithm=nOnE;" +
+                "CompressionLevel=99;" +
                 "CommandTimeout=123;" +
                 "TLSMode=rEqUIrE;" +
                 "RootCertificate=/usr/local/share/ca-certificates/Yandex/YandexInternalRootCA.pem;" +
@@ -211,6 +216,9 @@ namespace Octonica.ClickHouseClient.Tests
             ++checkedPropertiesCount;
 
             Assert.Equal(ClickHouseCompressionAlgorithm.None, settings.CompressionAlgorithm);
+            ++checkedPropertiesCount;
+
+            Assert.Equal(99, settings.CompressionLevel);
             ++checkedPropertiesCount;
 
             Assert.Equal(123, settings.CommandTimeout);
@@ -292,6 +300,52 @@ namespace Octonica.ClickHouseClient.Tests
         {
             var builder = new ClickHouseConnectionStringBuilder("Host=localhost;CompressionAlgorithm=GZip");
             Assert.Throws<InvalidOperationException>(() => builder.BuildSettings());
+        }
+
+        [Theory]
+        [InlineData("", null)]
+        [InlineData("CompressionAlgorithm=Lz4", null)]
+        [InlineData("CompressionAlgorithm=Zstd", null)]
+        [InlineData("CompressionAlgorithm=None", null)]
+        [InlineData("CompressionLevel=0", 0)]
+        [InlineData("CompressionAlgorithm=None;CompressionLevel=999999", 999999)]
+        [InlineData("CompressionAlgorithm=Lz4;CompressionLevel=3", 3)]
+        [InlineData("CompressionAlgorithm=Zstd;CompressionLevel=3", 3)]
+        [InlineData("CompressionAlgorithm=None;CompressionLevel=99", 99)]
+        [InlineData("CompressionAlgorithm=Lz4;CompressionLevel=12", Lz4CompressionEncoder.MaxCompressionLevel)]
+        [InlineData("CompressionAlgorithm=Lz4;CompressionLevel=0", Lz4CompressionEncoder.MinCompressionLevel)]
+        [InlineData("CompressionAlgorithm=Zstd;CompressionLevel=-131072", -(1 << 17))]
+        [InlineData("CompressionAlgorithm=Zstd;CompressionLevel=22", 22)]
+        public void CompressionLevel(string connectionString, int? expected)
+        {
+            var builder = new ClickHouseConnectionStringBuilder("Host=localhost;" + connectionString);
+            Assert.Equal(expected, builder.CompressionLevel);
+
+            var settings = builder.BuildSettings();
+            Assert.Equal(expected, settings.CompressionLevel);
+
+            var settingsCopy = new ClickHouseConnectionStringBuilder(settings).BuildSettings();
+            Assert.Equal(expected, settingsCopy.CompressionLevel);
+        }
+
+        [Theory]
+        [InlineData(ClickHouseCompressionAlgorithm.Lz4, Lz4CompressionEncoder.MinCompressionLevel - 1)]
+        [InlineData(ClickHouseCompressionAlgorithm.Lz4, Lz4CompressionEncoder.MaxCompressionLevel + 1)]
+        [InlineData(ClickHouseCompressionAlgorithm.Zstd, -(1 << 17) - 1)]
+        [InlineData(ClickHouseCompressionAlgorithm.Zstd, 22 + 1)]
+        [InlineData(ClickHouseCompressionAlgorithm.Lz4, -(1 << 17))]
+        [InlineData(ClickHouseCompressionAlgorithm.Lz4, 22)]
+        public void InvalidCompressionLevel(ClickHouseCompressionAlgorithm algorithm, int compressionLevel)
+        {
+            var builder = new ClickHouseConnectionStringBuilder
+            {
+                Host = "localhost",
+                CompressionAlgorithm = algorithm,
+                CompressionLevel = compressionLevel
+            };
+
+            var ex = Assert.Throws<ArgumentException>(() => builder.BuildSettings());
+            Assert.Equal("builder", ex.ParamName);
         }
 
         [Fact]

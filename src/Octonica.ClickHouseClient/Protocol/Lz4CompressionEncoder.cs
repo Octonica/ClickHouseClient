@@ -23,6 +23,14 @@ namespace Octonica.ClickHouseClient.Protocol
 {
     internal sealed class Lz4CompressionEncoder : CompressionEncoderBase
     {
+        public const int MinCompressionLevel = (int) LZ4Level.L00_FAST;
+
+        public const int MaxCompressionLevel = (int) LZ4Level.L12_MAX;
+
+        // The default LZ4 level, the same as the server uses for the network compression.
+        // High compression levels are several times slower and make compression the bottleneck of bulk insert (#116).
+        private const LZ4Level DefaultCompressionLevel = LZ4Level.L00_FAST;
+
         private readonly LZ4BlockEncoder _encoder;
         private readonly byte[] _compressedBuffer;
 
@@ -34,11 +42,14 @@ namespace Octonica.ClickHouseClient.Protocol
         public override ClickHouseCompressionAlgorithm Algorithm => ClickHouseCompressionAlgorithm.Lz4;
 
         public Lz4CompressionEncoder(int bufferSize, int blockSize)
+            : this(bufferSize, blockSize, null)
+        {
+        }
+
+        public Lz4CompressionEncoder(int bufferSize, int blockSize, int? compressionLevel)
             : base(bufferSize)
         {
-            // The default LZ4 level, the same as the server uses for the network compression.
-            // High compression levels are several times slower and make compression the bottleneck of bulk insert (#116).
-            _encoder = new LZ4BlockEncoder(LZ4Level.L00_FAST, blockSize);
+            _encoder = new LZ4BlockEncoder((LZ4Level?) compressionLevel ?? DefaultCompressionLevel, blockSize);
             _compressedBuffer = new byte[LZ4Codec.MaximumOutputSize(blockSize)];
         }
 

@@ -16,6 +16,7 @@
 #endregion
 
 using System;
+using Octonica.ClickHouseClient.Protocol;
 
 namespace Octonica.ClickHouseClient
 {
@@ -84,6 +85,13 @@ namespace Octonica.ClickHouseClient
         public ClickHouseCompressionAlgorithm CompressionAlgorithm { get; }
 
         /// <summary>
+        /// Gets the compression level for the data sent to the server.
+        /// <see langword="null"/> if the level is not specified; the encoder then uses its default level.
+        /// The value is ignored when <see cref="CompressionAlgorithm"/> is <see cref="ClickHouseCompressionAlgorithm.None"/>.
+        /// </summary>
+        public int? CompressionLevel { get; }
+
+        /// <summary>
         /// Gets the command timeout in <b>seconds</b>. This timeout will be used to initialize the property <see cref= "ClickHouseCommand.CommandTimeout"/> of the command.
         /// </summary>
         public int CommandTimeout { get; }
@@ -142,6 +150,7 @@ namespace Octonica.ClickHouseClient
             ClientName = builder.ClientName;
             ClientVersion = builder.ClientVersion;
             CompressionAlgorithm = builder.CompressionAlgorithm;
+            CompressionLevel = builder.CompressionLevel;
             CommandTimeout = builder.CommandTimeout;
             TlsMode = builder.TlsMode;
             RootCertificate = builder.RootCertificate;
@@ -149,6 +158,39 @@ namespace Octonica.ClickHouseClient
             ParametersMode = builder.ParametersMode;
             BusyConnectionMode = builder.BusyConnectionMode;
             QuotaKey = string.IsNullOrEmpty(builder.QuotaKey) ? null : builder.QuotaKey;
+
+            ValidateCompressionLevel(nameof(builder));
+        }
+
+        private void ValidateCompressionLevel(string paramName)
+        {
+            if (CompressionLevel == null || CompressionAlgorithm == ClickHouseCompressionAlgorithm.None)
+                return;
+
+            int minLevel;
+            int maxLevel;
+            switch (CompressionAlgorithm)
+            {
+                case ClickHouseCompressionAlgorithm.Lz4:
+                    minLevel = Lz4CompressionEncoder.MinCompressionLevel;
+                    maxLevel = Lz4CompressionEncoder.MaxCompressionLevel;
+                    break;
+
+                case ClickHouseCompressionAlgorithm.Zstd:
+                    minLevel = ZstdCompressionEncoder.MinCompressionLevel;
+                    maxLevel = ZstdCompressionEncoder.MaxCompressionLevel;
+                    break;
+
+                default:
+                    return;
+            }
+
+            if (CompressionLevel < minLevel || CompressionLevel > maxLevel)
+            {
+                throw new ArgumentException(
+                    $"The compression level must be between {minLevel} and {maxLevel} for the algorithm \"{CompressionAlgorithm}\".",
+                    paramName);
+            }
         }
 
         private static byte[]? ParseHashString(string? hashString)

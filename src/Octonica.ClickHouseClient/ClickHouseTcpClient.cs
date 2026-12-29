@@ -339,7 +339,7 @@ namespace Octonica.ClickHouseClient
                 writer.Write7BitInt32((int) ClientMessageCode.Data);
                 writer.WriteString(table.TableName);
 
-                writer.BeginCompress(_client._settings.CompressionAlgorithm, _client._settings.CompressionBlockSize);
+                writer.BeginCompress(_client._settings.CompressionAlgorithm, _client._settings.CompressionBlockSize, _client._settings.CompressionLevel);
 
                 writer.WriteByte(BlockFieldCodes.IsOverflows);
                 writer.WriteBool(false); // is overflow

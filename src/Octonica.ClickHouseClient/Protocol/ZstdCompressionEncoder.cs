@@ -1,4 +1,4 @@
-#region License Apache 2.0
+﻿#region License Apache 2.0
 /* Copyright 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -26,6 +26,10 @@ namespace Octonica.ClickHouseClient.Protocol;
 
 internal sealed class ZstdCompressionEncoder : CompressionEncoderBase
 {
+    public static int MinCompressionLevel => ZstandardCompressionOptions.MinQuality;
+
+    public static int MaxCompressionLevel => ZstandardCompressionOptions.MaxQuality;
+
     // The same as the default value of the server setting network_zstd_compression_level (#114)
     private const int CompressionLevel = 3;
 
@@ -42,11 +46,16 @@ internal sealed class ZstdCompressionEncoder : CompressionEncoderBase
     public override ClickHouseCompressionAlgorithm Algorithm => ClickHouseCompressionAlgorithm.Zstd;
 
     public ZstdCompressionEncoder(int bufferSize, int blockSize)
+        : this(bufferSize, blockSize, null)
+    {
+    }
+
+    public ZstdCompressionEncoder(int bufferSize, int blockSize, int? compressionLevel)
         : base(bufferSize)
     {
         _rawBuffer = new byte[blockSize];
         _compressedBuffer = new byte[checked((int)ZstandardEncoder.GetMaxCompressedLength(blockSize))];
-        _encoder = new ZstandardEncoder(CompressionLevel);
+        _encoder = new ZstandardEncoder(compressionLevel ?? CompressionLevel);
     }
 
     protected override int ConsumeNext(byte[] source, int offset, int length)
