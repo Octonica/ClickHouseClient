@@ -1,4 +1,4 @@
-﻿#region License Apache 2.0
+#region License Apache 2.0
 /* Copyright 2019-2024, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -871,6 +871,113 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.True(await reader.ReadAsync(ct));
             Assert.Equal(1, reader.FieldCount);
             Assert.Equal("{P}", reader.GetString(0));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        public static readonly IReadOnlyCollection<object[]> HeredocTags = new[]
+        {
+            new object[] { "" },
+            new object[] { "q" },
+            new object[] { "Tag_123" }
+        };
+
+        [Theory]
+        [MemberData(nameof(HeredocTags))]
+        public async Task HeredocParamIsNotSubstituted(string tag)
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand($"SELECT ${tag}${{P}}${tag}$ AS col1, {{P}} AS col2");
+            cmd.Parameters.AddWithValue("p", "substituted").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal(2, reader.FieldCount);
+            Assert.Equal("{P}", reader.GetString(0));
+            Assert.Equal("substituted", reader.GetString(1));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Theory]
+        [MemberData(nameof(HeredocTags))]
+        public async Task HeredocAtParamIsNotSubstituted(string tag)
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand($"SELECT ${tag}$@missing${tag}$");
+
+            var value = await cmd.ExecuteScalarAsync(ct);
+            Assert.Equal("@missing", value);
+        }
+
+        [Theory]
+        [MemberData(nameof(HeredocTags))]
+        public async Task HeredocParamBreakout(string tag)
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand($"SELECT ${tag}${{P}}${tag}$ AS col1");
+            cmd.Parameters.AddWithValue("p", $"${tag}$, 2 + 2 AS col2, ${tag}$").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal(1, reader.FieldCount);
+            Assert.Equal("{P}", reader.GetString(0));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Theory]
+        [MemberData(nameof(HeredocTags))]
+        public async Task HeredocMarkerInStringIsNotHeredoc(string tag)
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            // A single $tag$ is an identifier, not a heredoc, so the following {P} must still be substituted.
+            await using var cmd = cn.CreateCommand($"SELECT 1 AS \"${tag}$\", {{P}} AS col2, \"${tag}$\"");
+            cmd.Parameters.AddWithValue("p", "substituted").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("substituted", reader.GetString(1));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Fact]
+        public async Task UnclosedHeredocMarkerIsIdentifier()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT 1 AS $q$, {p} AS col2, $q2${p}$q2$ AS $q2$");
+            cmd.Parameters.AddWithValue("p", (byte)2);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("$q$", reader.GetName(0));
+            Assert.Equal((byte)1, reader.GetValue(0));
+            Assert.Equal("col2", reader.GetName(1));
+            Assert.Equal((byte)2, reader.GetValue(1));
+            Assert.Equal("$q2$", reader.GetName(2));
+            Assert.Equal("{p}", reader.GetValue(2));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Fact]
+        public async Task DollarInsideIdentifierIsNotHeredoc()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            // Identifiers that begin with a letter may contain '$', so foo$q$ and x$q$ are names, not a heredoc.
+            await using var cmd = cn.CreateCommand("SELECT 1 AS foo$q$, {p} AS col2, 2 AS x$q$");
+            cmd.Parameters.AddWithValue("p", (byte)2);
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("foo$q$", reader.GetName(0));
+            Assert.Equal((byte)1, reader.GetValue(0));
+            Assert.Equal("col2", reader.GetName(1));
+            Assert.Equal((byte)2, reader.GetValue(1));
+            Assert.Equal("x$q$", reader.GetName(2));
+            Assert.Equal((byte)2, reader.GetValue(2));
             Assert.False(await reader.ReadAsync(ct));
         }
     }
