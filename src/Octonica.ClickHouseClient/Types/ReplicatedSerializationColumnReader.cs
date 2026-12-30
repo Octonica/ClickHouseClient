@@ -79,6 +79,7 @@ namespace Octonica.ClickHouseClient.Types
                     case 1:
                     case 2:
                     case 4:
+                    case 8:
                         break;
 
                     default:
