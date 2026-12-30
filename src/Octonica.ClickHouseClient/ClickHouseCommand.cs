@@ -1106,7 +1106,7 @@ namespace Octonica.ClickHouseClient
 
             var identifierRegex = new Regex(@"^[a-zA-Z_][0-9a-zA-Z_]*(\:.+)?$");
             var simpleIdentifierRegex = new Regex("^[a-zA-Z_][0-9a-zA-Z_]*");
-            ReadOnlySpan<char> significantChars = stackalloc char[10] { '-', '\'', '"', '`', '/', '{', '@', '#', '\u2018', '\u201C' };
+            ReadOnlySpan<char> significantChars = stackalloc char[11] { '-', '\'', '"', '`', '/', '{', '@', '#', '\u2018', '\u201C', '$' };
             ReadOnlySpan<char> querySlice = query;
 
             var parameterPositions = new List<(int offset, int length, int typeSeparatorIdx)>();
@@ -1269,6 +1269,54 @@ namespace Octonica.ClickHouseClient
                         // The check is limited to ASCII so the scanner stays aligned with the server lexer.
                         if ((char.IsAscii(querySlice[0]) && char.IsWhiteSpace(querySlice[0])) || querySlice[0] == '!')
                             goto SINGLE_LINE_COMMENT;
+
+                        break;
+
+                    case '$':
+                        bool isHeredoc = true;
+                        if (position > 1)
+                        {
+                            // Trying to exclude identifiers containg dollar signs using simple heuristics
+                            var previousChar = query[position - 2];
+                            isHeredoc = !(previousChar == '_' || previousChar == '$' || char.IsLetterOrDigit(previousChar));
+                        }
+
+                        int heredocTagLen = 0;
+                        for (; isHeredoc && heredocTagLen < querySlice.Length; heredocTagLen++)
+                        {
+                            if (querySlice[heredocTagLen] == '$')
+                            {
+                                ++heredocTagLen;
+                                break;
+                            }
+
+                            var currentCh = querySlice[heredocTagLen];
+                            isHeredoc = char.IsAsciiLetterOrDigit(currentCh) || currentCh == '_';
+                        }
+
+                        if (!isHeredoc)
+                            break;
+
+                        var heredocTag = querySlice.Slice(0, heredocTagLen);
+                        position += heredocTagLen;
+                        querySlice = querySlice.Slice(heredocTagLen);
+
+                        var heredocEndLookupSlice = querySlice;
+                        while (true)
+                        {
+                            var heredocEndIdx = heredocEndLookupSlice.IndexOf('$');
+                            if (heredocEndIdx < 0)
+                                break;
+
+                            heredocEndLookupSlice = heredocEndLookupSlice.Slice(heredocEndIdx + 1);
+                            if (heredocEndLookupSlice.StartsWith(heredocTag))
+                            {
+                                var consumedLen = querySlice.Length - heredocEndLookupSlice.Length;
+                                position += consumedLen + heredocTagLen;
+                                querySlice = querySlice.Slice(consumedLen + heredocTagLen);
+                                break;
+                            }
+                        }
 
                         break;
 
