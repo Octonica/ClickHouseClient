@@ -1,3 +1,44 @@
+### Octonica.ClickHouseClient v3.1.11, 2026-12-30
+
+#### New Feature
+
+* Add connection setting `BusyConnectionMode` (`ClickHouseBusyConnectionMode`, default `Wait`). With `Throw`,
+  a command on a connection that already has an active session throws `ClickHouseException` with the error code
+  `OperationInProgress` instead of waiting for the session to be released
+  ([#59](https://github.com/Octonica/ClickHouseClient/issues/59)).
+
+#### Bug Fix
+
+* Parameters inside `//`, `# `, `#!`, and nested `/* */` comments are no longer substituted.
+  Previously only `--` and non-nested `/* */` comments were skipped, so a placeholder in those other
+  comment forms could be rewritten or rejected as a missing parameter.
+* Placeholders inside Unicode-quoted strings and identifiers (`‘...’` and `“...”`) are no longer substituted.
+* Placeholders inside ClickHouse heredoc strings (`$tag$...$tag$`) are no longer substituted.
+* Fixed a timeout in `Open` and `OpenAsync` when connecting to ClickHouse servers with native protocol revisions 54453 through 54470
+  ([#111](https://github.com/Octonica/ClickHouseClient/issues/111)).
+* Fixed an error when reading the result of a two-level aggregation: "ClickHouseClient received N out-of-order bucket(s) in the server reply."
+ Servers since v25.9 may produce aggregation buckets out of order ([#112](https://github.com/Octonica/ClickHouseClient/issues/112)).
+* Implemented reading of columns with the custom serialization mode `Replicated`.
+* Fixed an error when reading a column with the `Replicated` serialization mode whose indexes are serialized as `UInt64` values:
+ "Unexpected key (8) size when reading a column with 'replicated' serialization." ([#112](https://github.com/Octonica/ClickHouseClient/issues/112)).
+* Arrays repeated by `ARRAY JOIN` can now be read and skipped with lazy column replication enabled,
+  including arrays with nullable elements and nested serialization prefixes
+  ([#123](https://github.com/Octonica/ClickHouseClient/issues/123)).
+* Fixed reading of prefixes for columns of types `LowCardinality` and `Tuple`.
+ This error occurred only when connecting to a server with no compression (`Compress=false` in the connection string).
+* Fixed overly eager parameter-name validation that prevented sending queries containing unresolved parameters (for example, creating a parameterized view).
+ The problem occurred when using a statement like:
+ `CREATE VIEW view AS SELECT * FROM TABLE WHERE Column1={column1:datatype1} and Column2={column2:datatype2} ...`
+* `ExecuteNonQuery` and `ExecuteNonQueryAsync` no longer break the connection when the server returns an error.
+  The next command on the same connection failed with "The connection is closed."; the connection and its session
+  state are now preserved, matching `ExecuteReader` and `ExecuteScalar`
+  ([#58](https://github.com/Octonica/ClickHouseClient/issues/58)).
+* A second **synchronous** command on the same thread no longer hangs while a data reader or column writer is
+  open on the connection; it throws `ClickHouseException` with the error code `OperationInProgress`
+  ([#59](https://github.com/Octonica/ClickHouseClient/issues/59)).
+* `ClickHouseConnection.Open` and `OpenAsync` can reopen a connection in the `Broken` state when the previous TCP channel was closed. A client-side failure, such as reading an unsupported column type, no longer forces the caller to create a new connection object. The reopened connection is a new session
+  ([#113](https://github.com/Octonica/ClickHouseClient/issues/113)).
+
 ### Octonica.ClickHouseClient v3.1.10, 2026-05-21
 
 #### New Feature
