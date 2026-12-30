@@ -37,7 +37,7 @@ namespace Octonica.ClickHouseClient
     /// <summary>
     /// Represents an SQL statement to execute against a ClickHouse database. This class cannot be inherited.
     /// </summary>
-    public sealed class ClickHouseCommand : DbCommand
+    public sealed partial class ClickHouseCommand : DbCommand
     {
         private const string ExtremesSettingName = "extremes";
         private const string MaxResultRowsSettingName = "max_result_rows";
@@ -1104,8 +1104,8 @@ namespace Octonica.ClickHouseClient
             // Searching parameters outside of comments, string literals and escaped identifiers
             // https://clickhouse.com/docs/reference/syntax#comments
 
-            var identifierRegex = new Regex(@"^[a-zA-Z_][0-9a-zA-Z_]*(\:.+)?$");
-            var simpleIdentifierRegex = new Regex("^[a-zA-Z_][0-9a-zA-Z_]*");
+            var identifierRegex = GetIdentifierRegex();
+            var simpleIdentifierRegex = GetSimpleIdentifierRegex();
             ReadOnlySpan<char> significantChars = stackalloc char[11] { '-', '\'', '"', '`', '/', '{', '@', '#', '\u2018', '\u201C', '$' };
             ReadOnlySpan<char> querySlice = query;
 
@@ -1366,5 +1366,11 @@ namespace Octonica.ClickHouseClient
                 return null;
             }
         }
+
+        [GeneratedRegex(@"^[a-zA-Z_][0-9a-zA-Z_]*(\:.+)?$")]
+        private static partial Regex GetIdentifierRegex();
+
+        [GeneratedRegex("^[a-zA-Z_][0-9a-zA-Z_]*")]
+        private static partial Regex GetSimpleIdentifierRegex();
     }
 }
