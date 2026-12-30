@@ -803,5 +803,75 @@ namespace Octonica.ClickHouseClient.Tests
             var clientEx = await Assert.ThrowsAnyAsync<ClickHouseHandledException>(cmd.ExecuteScalarAsync);
             Assert.Equal(ClickHouseErrorCodes.QueryParameterNotFound, clientEx.ErrorCode);
         }
+
+        [Fact]
+        public async Task UnicodeQuotedStringParamIsNotSubstituted()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT ‘{P}’ AS col1, {P} AS col2");
+            cmd.Parameters.AddWithValue("p", "substituted").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal(2, reader.FieldCount);
+            Assert.Equal("{P}", reader.GetString(0));
+            Assert.Equal("substituted", reader.GetString(1));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Fact]
+        public async Task UnicodeQuotedIdentifierParamIsNotSubstituted()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT {P} AS “{P}”");
+            cmd.Parameters.AddWithValue("p", "substituted").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("substituted", reader.GetString(0));
+            Assert.Equal("{P}", reader.GetName(0));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Fact]
+        public async Task UnicodeQuotedStringAtParamIsNotSubstituted()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT ‘@missing’");
+
+            var value = await cmd.ExecuteScalarAsync(ct);
+            Assert.Equal("@missing", value);
+        }
+
+        [Fact]
+        public async Task UnicodeQuotedIdentifierAtParamIsNotSubstituted()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT 1 AS “@missing”");
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal("@missing", reader.GetName(0));
+            Assert.False(await reader.ReadAsync(ct));
+        }
+
+        [Fact]
+        public async Task UnicodeQuotedStringParamBreakout()
+        {
+            var ct = CancellationToken.None;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand("SELECT ‘{P}’ AS col1");
+            cmd.Parameters.AddWithValue("p", "’, 2 + 2 AS col2, ‘").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct));
+            Assert.Equal(1, reader.FieldCount);
+            Assert.Equal("{P}", reader.GetString(0));
+            Assert.False(await reader.ReadAsync(ct));
+        }
     }
 }

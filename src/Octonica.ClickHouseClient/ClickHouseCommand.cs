@@ -993,11 +993,12 @@ namespace Octonica.ClickHouseClient
 
             var identifierRegex = new Regex(@"^[a-zA-Z_][0-9a-zA-Z_]*(\:.+)?$");
             var simpleIdentifierRegex = new Regex("^[a-zA-Z_][0-9a-zA-Z_]*");
-            ReadOnlySpan<char> significantChars = stackalloc char[8] { '-', '\'', '"', '`', '/', '{', '@', '#' };
+            ReadOnlySpan<char> significantChars = stackalloc char[10] { '-', '\'', '"', '`', '/', '{', '@', '#', '\u2018', '\u201C' };
             ReadOnlySpan<char> querySlice = query;
 
             var parameterPositions = new List<(int offset, int length, int typeSeparatorIdx)>();
 
+            char unicodeEndQuote;
             int position = 0;
             while (!querySlice.IsEmpty)
             {
@@ -1047,6 +1048,28 @@ namespace Octonica.ClickHouseClient
                         {
                             position += tokenLen - 1;
                             querySlice = querySlice.Slice(tokenLen - 1);
+                        }
+
+                        break;
+
+                    case '\u2018':
+                        unicodeEndQuote = '\u2019';
+                        goto UNICODE_QUOTED;
+
+                    case '\u201C':
+                        unicodeEndQuote = '\u201D';
+
+                    UNICODE_QUOTED:
+                        var endQuoteIdx = querySlice.IndexOf(unicodeEndQuote);
+                        if (endQuoteIdx < 0)
+                        {
+                            position += querySlice.Length;
+                            querySlice = ReadOnlySpan<char>.Empty;
+                        }
+                        else
+                        {
+                            position += endQuoteIdx + 1;
+                            querySlice = querySlice.Slice(endQuoteIdx + 1);
                         }
 
                         break;
