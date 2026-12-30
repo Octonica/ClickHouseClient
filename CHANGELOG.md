@@ -1,4 +1,4 @@
-### Octonica.ClickHouseClient Next Version, Unscheduled
+### Octonica.ClickHouseClient v4.2.1, 2026-12-30
 
 #### New Feature
 
@@ -25,6 +25,8 @@
 * Parameters inside `//`, `# `, `#!`, and nested `/* */` comments are no longer substituted.
   Previously only `--` and non-nested `/* */` comments were skipped, so a placeholder in those other
   comment forms could be rewritten or rejected as a missing parameter.
+* Parameters inside Unicode-quoted strings (`‘...’`) and identifiers (`“...”`) are no longer substituted.
+* Parameters inside ClickHouse heredoc strings (`$tag$...$tag$`) are no longer substituted.
 * When `CommandTimeout` expires, the client throws a `ClickHouseException` with the error code `ClickHouseErrorCodes.CommandTimeout`.
   If the caller's cancellation token is also cancelled, the client still throws an `OperationCanceledException` with the caller's token
   ([#124](https://github.com/Octonica/ClickHouseClient/issues/124)).
@@ -45,7 +47,7 @@
   so projects that treat warnings as errors should switch to `CompressionAlgorithm` and `DefaultCompressionAlgorithm`
   ([#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
 * Updated the runtime dependency `K4os.Compression.LZ4` from 1.3.8 to 1.3.10.
-* Added the runtime dependency `ZstdSharp.Port` for .NET 8 and .NET 10.
+* Added the runtime dependency `ZstdSharp.Port` 0.9.1 for .NET 8 and .NET 10.
 
 ### Octonica.ClickHouseClient v4.1.10, 2026-12-08
 
