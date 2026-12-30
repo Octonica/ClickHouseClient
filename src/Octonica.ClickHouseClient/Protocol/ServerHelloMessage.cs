@@ -53,8 +53,9 @@ namespace Octonica.ClickHouseClient.Protocol
                     $"The revision {rv} of ClickHouse server is not supported. Minimal supported revision is {ClickHouseProtocolRevisions.MinSupportedRevision}.");
             }
 
+            var negotiatedRevision = Math.Min(rv, protocolRevision);
             ulong parralelReplicasProtocolVersion = 0;
-            if (rv >= ClickHouseProtocolRevisions.MinRevisionWithParallelReplicas)
+            if (negotiatedRevision >= ClickHouseProtocolRevisions.MinRevisionWithVersionedParallelReplicasProtocol)
                 parralelReplicasProtocolVersion = await reader.Read7BitUInt64(async, cancellationToken);
 
             var tz = await reader.ReadString(async, cancellationToken);
@@ -64,7 +65,6 @@ namespace Octonica.ClickHouseClient.Protocol
 
             var sendChunked = ChunkedPacketsMode.Unknown;
             var receiveChunked = ChunkedPacketsMode.Unknown;
-            var negotiatedRevision = Math.Min(rv, protocolRevision);
             if(negotiatedRevision>= ClickHouseProtocolRevisions.MinRevisionWithChunkedPackets)
             {
                 var sendChunkedStr = await reader.ReadString(async, cancellationToken);
