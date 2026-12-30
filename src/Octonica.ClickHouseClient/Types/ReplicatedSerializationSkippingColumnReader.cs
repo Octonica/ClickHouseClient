@@ -27,6 +27,8 @@ namespace Octonica.ClickHouseClient.Types
     {
         private readonly IClickHouseColumnTypeInfo _columnType;
         private readonly int _rowCount;
+        private readonly ArrayTypeInfo.ArraySkippingColumnReader? _arrayReader;
+        private bool _prefixRead;
 
         private int _keySize;
         private int _indicesOffset;
@@ -35,14 +37,27 @@ namespace Octonica.ClickHouseClient.Types
         private int _baseRowCount;
         private int _baseOffset;
 
-        public ReplicatedSerializationSkippingColumnReader(IClickHouseColumnTypeInfo columnType, int rowCount)
+        public ReplicatedSerializationSkippingColumnReader(IClickHouseColumnTypeInfo columnType, int rowCount,
+            ArrayTypeInfo.ArraySkippingColumnReader? arrayReader = null)
         {
             _columnType = columnType;
+            _arrayReader = arrayReader;
             _rowCount = rowCount;
         }
 
         public SequenceSize ReadNext(ReadOnlySequence<byte> sequence)
         {
+            // An array's element prefix precedes the indexes and the number of base rows. (#123)
+            if (_arrayReader != null && !_prefixRead)
+            {
+                var prefix = _arrayReader.ReadPrefix(sequence);
+                if (prefix.Elements == 0)
+                    return prefix;
+
+                _prefixRead = true;
+                return ReadNext(sequence.Slice(prefix.Bytes)).AddBytes(prefix.Bytes);
+            }
+
             if (_baseReader != null)
             {
                 var result = _baseReader.ReadNext(sequence);
@@ -103,7 +118,8 @@ namespace Octonica.ClickHouseClient.Types
             seq = sequence.Slice(totalBytes);
 
             _baseRowCount = checked((int)realRowCount);
-            _baseReader = _columnType.CreateSkippingColumnReader(_baseRowCount);
+            _arrayReader?.SetRowCount(_baseRowCount);
+            _baseReader = _arrayReader ?? _columnType.CreateSkippingColumnReader(_baseRowCount);
             var baseResult = ReadNext(seq);
             return baseResult.AddBytes(totalBytes);
         }
