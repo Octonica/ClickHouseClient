@@ -1102,11 +1102,11 @@ namespace Octonica.ClickHouseClient
         private static List<(int offset, int length, int typeSeparatorIdx)> GetParameterPositions(string query)
         {
             // Searching parameters outside of comments, string literals and escaped identifiers
-            // https://github.com/ClickHouse/ClickHouse/blob/master/docs/en/query_language/syntax.md
+            // https://clickhouse.com/docs/reference/syntax#comments
 
             var identifierRegex = new Regex(@"^[a-zA-Z_][0-9a-zA-Z_]*(\:.+)?$");
             var simpleIdentifierRegex = new Regex("^[a-zA-Z_][0-9a-zA-Z_]*");
-            ReadOnlySpan<char> significantChars = stackalloc char[7] { '-', '\'', '"', '`', '/', '{' , '@' };
+            ReadOnlySpan<char> significantChars = stackalloc char[8] { '-', '\'', '"', '`', '/', '{', '@', '#' };
             ReadOnlySpan<char> querySlice = query;
 
             var parameterPositions = new List<(int offset, int length, int typeSeparatorIdx)>();
@@ -1131,7 +1131,9 @@ namespace Octonica.ClickHouseClient
                         if (querySlice[0] != '-')
                             break;
 
-                        var endOfCommentIdx = querySlice.IndexOfAny('\r', '\n');
+                    SINGLE_LINE_COMMENT:
+                        // Only the line feed counts as an end of a line
+                        var endOfCommentIdx = querySlice.IndexOf('\n');
                         if (endOfCommentIdx < 0)
                         {
                             position += querySlice.Length;
@@ -1163,11 +1165,15 @@ namespace Octonica.ClickHouseClient
                         break;
 
                     case '/':
+                        if (querySlice[0] == '/')
+                            goto SINGLE_LINE_COMMENT;
+
                         if (querySlice[0] != '*')
                             break;
 
                         ++position;
                         querySlice = querySlice.Slice(1);
+                        int multilineCommentsDepth = 1;
                         while (!querySlice.IsEmpty)
                         {
                             var endOfMultilineCommentIdx = querySlice.IndexOf('*');
@@ -1176,15 +1182,24 @@ namespace Octonica.ClickHouseClient
                                 position += querySlice.Length;
                                 querySlice = ReadOnlySpan<char>.Empty;
                             }
+                            else if (endOfMultilineCommentIdx > 0 && querySlice[endOfMultilineCommentIdx - 1] == '/')
+                            {
+                                // There's a backslash before '*', entering a nested multiline comment
+                                position += endOfMultilineCommentIdx + 1;
+                                querySlice = querySlice.Slice(endOfMultilineCommentIdx + 1);
+                                ++multilineCommentsDepth;
+                            }
                             else
                             {
                                 position += endOfMultilineCommentIdx + 1;
                                 querySlice = querySlice.Slice(endOfMultilineCommentIdx + 1);
                                 if (querySlice.Length > 0 && querySlice[0] == '/')
                                 {
+                                    // There's a backslash after '*', exiting one level of nested multiline comments
                                     ++position;
                                     querySlice = querySlice.Slice(1);
-                                    break;
+                                    if (--multilineCommentsDepth == 0)
+                                        break;
                                 }
                             }
                         }
@@ -1224,7 +1239,15 @@ namespace Octonica.ClickHouseClient
                             querySlice = querySlice.Slice(len);
                         }
 
-                        break;                        
+                        break;
+
+                    case '#':
+                        // '#' starts a comment when the next character is ASCII whitespace or '!'.
+                        // The check is limited to ASCII so the scanner stays aligned with the server lexer.
+                        if ((char.IsAscii(querySlice[0]) && char.IsWhiteSpace(querySlice[0])) || querySlice[0] == '!')
+                            goto SINGLE_LINE_COMMENT;
+
+                        break;
 
                     default:
                         throw new NotSupportedException($"Internal error. Unexpected character \"{ch}\".");

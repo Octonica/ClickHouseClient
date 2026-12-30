@@ -1,5 +1,5 @@
 ﻿#region License Apache 2.0
-/* Copyright 2019-2024 Octonica
+/* Copyright 2019-2024, 2026 Octonica
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -57,9 +57,14 @@ namespace Octonica.ClickHouseClient.Tests
             return OpenConnectionAsync(builder => builder.ParametersMode = parameterMode, cancellationToken);
         }
 
-        public async Task<ClickHouseConnection> OpenConnectionAsync(Action<ClickHouseConnectionStringBuilder>? updateSettings = null, CancellationToken cancellationToken = default)
+        public Task<ClickHouseConnection> OpenConnectionAsync(CancellationToken cancellationToken)
         {
-            return await OpenConnectionAsync(GetDefaultConnectionSettings(updateSettings), cancellationToken);
+            return OpenConnectionAsync(updateSettings: null, cancellationToken);
+        }
+
+        public Task<ClickHouseConnection> OpenConnectionAsync(Action<ClickHouseConnectionStringBuilder>? updateSettings = null, CancellationToken cancellationToken = default)
+        {
+            return OpenConnectionAsync(GetDefaultConnectionSettings(updateSettings), cancellationToken);
         }
 
         public ClickHouseConnection OpenConnection(Action<ClickHouseConnectionStringBuilder>? updateSettings = null)

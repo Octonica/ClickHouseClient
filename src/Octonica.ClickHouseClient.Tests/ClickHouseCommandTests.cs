@@ -930,5 +930,106 @@ namespace Octonica.ClickHouseClient.Tests
             Assert.True(cmd.Extremes);
             Assert.Equal("1", await cmd.ExecuteScalarAsync<string>(ct));
         }
+
+        [Theory]
+        [InlineData("--")]
+        [InlineData("#!")]
+        [InlineData("#")]
+        [InlineData("//")]
+        public async Task SingleLineParam(string singleLineComment)
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand();
+            cmd.CommandText =
+                $$"""
+                SELECT number
+                FROM system.numbers
+                WHERE number < 10 {{singleLineComment}} OR number = {P}
+                LIMIT 100
+                """;
+
+            cmd.Parameters.AddWithValue("p", "\r\n OR true #!").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            int num = 0;
+            while (await reader.ReadAsync(ct))
+                ++num;
+
+            Assert.Equal(10, num);
+        }
+
+        [Theory]
+        [InlineData(ClickHouseParameterMode.Serialize)]
+        [InlineData(ClickHouseParameterMode.Interpolate)]
+        public async Task StrayCarriageReturnInSingleLineComment(ClickHouseParameterMode parameterMode)
+        {
+            // A parameter passed in the interpolate mode to ensure that a server doesn't interpret '\r' as a new line
+
+            var ct = TestContext.Current.CancellationToken;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand();
+            cmd.CommandText =
+                """
+                SELECT number
+                FROM system.numbers
+                WHERE number < 10 #! 
+                """ +
+                "\r" +
+                """
+                OR number = {P}
+                LIMIT 100
+                """;
+
+            cmd.Parameters.AddWithValue("p", "\r\n OR true #!").ParameterMode = parameterMode;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            int num = 0;
+            while (await reader.ReadAsync(ct))
+                ++num;
+
+            Assert.Equal(10, num);
+        }
+
+        [Theory]
+        [InlineData("/*", "*/")]
+        [InlineData("/* /* */", "*/")]
+        public async Task MultilineParam(string commentStart, string commentEnd)
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await using var cn = await OpenConnectionAsync(cancellationToken: ct);
+            await using var cmd = cn.CreateCommand();
+            cmd.CommandText =
+                $$"""
+                SELECT number
+                FROM system.numbers
+                WHERE number < 10 {{commentStart}} OR number = {P} {{commentEnd}}
+                LIMIT 100
+                """;
+
+            cmd.Parameters.AddWithValue("p", "*/ OR true /*").ParameterMode = ClickHouseParameterMode.Interpolate;
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            int num = 0;
+            while (await reader.ReadAsync(ct))
+                ++num;
+
+            Assert.Equal(10, num);
+        }
+
+        [Fact]
+        public async Task HashWithoutCommentMarkerIsNotComment()
+        {
+            var ct = TestContext.Current.CancellationToken;
+
+            await using var cn = await OpenConnectionAsync(ct);
+            // First, checking if #name in the query is an invalid syntax, not a comment
+            await using var cmd = cn.CreateCommand("SELECT 1 #name");
+            await Assert.ThrowsAnyAsync<ClickHouseServerException>(cmd.ExecuteScalarAsync);
+
+            cmd.CommandText = "SELECT 1 #name @missing";
+            var clientEx = await Assert.ThrowsAnyAsync<ClickHouseHandledException>(cmd.ExecuteScalarAsync);
+            Assert.Equal(ClickHouseErrorCodes.QueryParameterNotFound, clientEx.ErrorCode);
+        }
     }
 }

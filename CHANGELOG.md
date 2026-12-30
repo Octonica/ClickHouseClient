@@ -22,6 +22,9 @@
 
 #### Bug Fix
 
+* Parameters inside `//`, `# `, `#!`, and nested `/* */` comments are no longer substituted.
+  Previously only `--` and non-nested `/* */` comments were skipped, so a placeholder in those other
+  comment forms could be rewritten or rejected as a missing parameter.
 * When `CommandTimeout` expires, the client throws a `ClickHouseException` with the error code `ClickHouseErrorCodes.CommandTimeout`.
   If the caller's cancellation token is also cancelled, the client still throws an `OperationCanceledException` with the caller's token
   ([#124](https://github.com/Octonica/ClickHouseClient/issues/124)).
